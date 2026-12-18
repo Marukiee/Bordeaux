@@ -126,6 +126,7 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
 
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.exifinterface)
 
     // De gedeelde updater en updatekaart van al Marks apps (markupdate/README.md).
     implementation(project(":markupdate:card"))

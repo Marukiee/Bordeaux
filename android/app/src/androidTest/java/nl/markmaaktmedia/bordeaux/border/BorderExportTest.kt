@@ -1,0 +1,209 @@
+package nl.markmaaktmedia.bordeaux.border
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
+import nl.markmaaktmedia.bordeaux.photo.Probe
+import nl.markmaaktmedia.bordeaux.photo.UltraHdrFixtures
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.nio.ByteBuffer
+
+/**
+ * The border pipeline end to end on a real Android: Ultra HDR in, border, Ultra HDR out, read back. HDR itself cannot be
+ * seen on the emulator; what makes it HDR can be checked: the gain map, its settings and its values.
+ */
+@RunWith(AndroidJUnit4::class)
+class BorderExportTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    // ratioMin 1/2 and ratioMax 8: no boost is 64, the photo's own background 140. A border of 0 or 140 would be wrong.
+    private val neutral = 64
+    private fun hdrSource(name: String, width: Int = 2000, height: Int = 1500): File = UltraHdrFixtures.writeUltraHdr(
+        File(context.cacheDir, name), width, height,
+        gainmap = UltraHdrFixtures.gainmap(width, height, ratioMin = 0.5f, ratioMax = 8f, background = 140),
+    )
+
+    private fun decode(bytes: ByteArray): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
+        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+
+    /** The raw first channel of the gain map at a point given in output pixels. */
+    private fun gainAt(bitmap: Bitmap, x: Int, y: Int): Int {
+        val g = bitmap.gainmap!!.gainmapContents
+        val gx = (x.toLong() * g.width / bitmap.width).toInt().coerceIn(0, g.width - 1)
+        val gy = (y.toLong() * g.height / bitmap.height).toInt().coerceIn(0, g.height - 1)
+        val raw = ByteArray(g.rowBytes * g.height)
+        g.copyPixelsToBuffer(ByteBuffer.wrap(raw))
+        val bpp = if (g.config == Bitmap.Config.ALPHA_8) 1 else 4
+        return raw[gy * g.rowBytes + gx * bpp].toInt() and 0xFF
+    }
+
+    @Test fun ultraHdrStaysUltraHdrWithANeutralBorder() {
+        val src = hdrSource("hdr.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f))
+        val v = out.verification
+        assertTrue("problems: ${v.problems}", v.ok)
+        assertTrue(v.hdrOk)
+        assertTrue("border wide enough to measure", v.borderChecked)
+        assertTrue("Ultra HDR XMP", v.xmp)
+        Log.i("BorderExportTest", "ISO 21496-1 block written: ${v.iso} on API ${Build.VERSION.SDK_INT}")
+        assertEquals(1080, v.width)
+        assertEquals(out.placement.height, v.height)
+
+        val back = decode(out.bytes)
+        assertTrue(back.hasGainmap())
+        val p = out.placement
+        // Border: neutral on all four sides. Photo: still its own gain map, the dark background and the bright sun.
+        for ((x, y) in listOf(p.width / 2 to p.photoY / 2, p.width / 2 to p.height - p.photoY / 2, p.photoX / 2 to p.height / 2, p.width - p.photoX / 2 to p.height / 2)) {
+            assertEquals("border at $x,$y", neutral.toDouble(), gainAt(back, x, y).toDouble(), 3.0)
+        }
+        assertEquals("photo background", 140.0, gainAt(back, p.photoX + p.photoWidth / 10, p.photoY + p.photoHeight / 10).toDouble(), 4.0)
+        assertTrue("sun", gainAt(back, p.width / 2, p.height / 2) > 240)
+    }
+
+    @Test fun metadataIsCopiedAsIs() {
+        val src = hdrSource("meta.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
+        val g = decode(out.bytes).gainmap!!
+        assertEquals(0.5f, g.ratioMin[0], 0.01f)
+        assertEquals(8f, g.ratioMax[0], 0.08f)
+        assertEquals(1f, g.gamma[0], 0.01f)
+        assertEquals(1f / 64, g.epsilonSdr[0], 0.001f)
+        assertEquals(1f / 64, g.epsilonHdr[0], 0.001f)
+        assertEquals(4f, g.displayRatioForFullHdr, 0.04f)
+        assertEquals(1f, g.minDisplayRatioForHdrTransition, 0.01f)
+    }
+
+    @Test fun brightBorderUsesTheFullBoost() {
+        val src = hdrSource("bright.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(brightBorder = true)))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        val back = decode(out.bytes)
+        assertTrue(gainAt(back, out.placement.width / 2, out.placement.photoY / 2) > 250)
+    }
+
+    @Test fun keepHdrOffGivesAPlainJpeg() {
+        val src = hdrSource("sdr-out.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(look = BorderLook(keepHdr = false)))
+        assertTrue(out.verification.ok)
+        assertFalse(out.verification.hdrExpected)
+        assertFalse(decode(out.bytes).hasGainmap())
+    }
+
+    @Test fun sdrInIsSdrOut() {
+        val src = UltraHdrFixtures.writeSdr(File(context.cacheDir, "sdr.jpg"), 1600, 1200)
+        val out = Exporter.encode(context, Uri.fromFile(src), 1600, 1200, ExportSettings())
+        assertTrue(out.verification.ok)
+        assertFalse(out.verification.hasGainmap)
+    }
+
+    @Test fun borderColourIsTheBase() {
+        for (colour in listOf(Color.WHITE, Color.BLACK)) {
+            val src = hdrSource("colour.jpg")
+            val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(color = colour)))
+            val back = decode(out.bytes)
+            val c = Color.valueOf(back.getPixel(out.placement.width / 2, out.placement.photoY / 2))
+            val expected = if (colour == Color.WHITE) 1f else 0f
+            assertEquals(expected, c.red(), 0.02f); assertEquals(expected, c.green(), 0.02f); assertEquals(expected, c.blue(), 0.02f)
+        }
+    }
+
+    @Test fun fullSizeKeepsThePixels() {
+        val src = hdrSource("full.jpg", 3000, 2000)
+        val out = Exporter.encode(context, Uri.fromFile(src), 3000, 2000, ExportSettings(fraction = 0.05f, size = ExportSize.Full))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertEquals(3000, out.placement.photoWidth)
+        assertEquals(out.placement.width, out.verification.width)
+    }
+
+    @Test fun exifKeepsDateAndCameraAndDropsLocation() {
+        val src = withExif(hdrSource("exif-src.jpg"), orientation = ExifInterface.ORIENTATION_NORMAL)
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
+        assertTrue("Exif written", out.exif)
+        assertTrue("gain map survives the Exif: ${out.verification.problems}", out.verification.hdrOk)
+        val exif = ExifInterface(out.bytes.inputStream())
+        assertEquals("2026:12:18 10:11:12", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        assertEquals("OPPO", exif.getAttribute(ExifInterface.TAG_MAKE))
+        assertEquals(ExifInterface.ORIENTATION_NORMAL, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        assertEquals(out.placement.width, exif.getAttributeInt(ExifInterface.TAG_PIXEL_X_DIMENSION, 0))
+        assertNull("location stripped", exif.latLong)
+
+        val kept = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(keepLocation = true))
+        val loc = ExifInterface(kept.bytes.inputStream()).latLong
+        assertNotNull("location kept when asked", loc)
+        assertEquals(44.84, loc!![0], 0.001)
+    }
+
+    @Test fun aRotatedPhotoComesOutUpright() {
+        // Stored landscape with "rotate 90" in the Exif, as a phone held upright writes it.
+        val src = withExif(hdrSource("rotated.jpg", 2000, 1500), orientation = ExifInterface.ORIENTATION_ROTATE_90)
+        val probe = PhotoProbe.probe(context.contentResolver, Uri.fromFile(src)) as Probe.Ok
+        assertEquals("seen upright", 1500, probe.photo.width)
+        assertEquals(2000, probe.photo.height)
+        val out = Exporter.encode(context, Uri.fromFile(src), probe.photo.width, probe.photo.height, ExportSettings(fraction = 0.1f))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.placement.height > out.placement.width)
+        assertEquals(ExifInterface.ORIENTATION_NORMAL, ExifInterface(out.bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+    }
+
+    @Test fun savesIntoPicturesBordeaux() {
+        val src = hdrSource("save.jpg")
+        val saved = Exporter.export(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
+        try {
+            context.contentResolver.query(saved.uri, arrayOf(MediaStore.Images.Media.RELATIVE_PATH, MediaStore.Images.Media.DISPLAY_NAME), null, null, null)!!.use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.getString(0).startsWith("Pictures/Bordeaux"))
+                assertTrue(it.getString(1).startsWith("Bordeaux_"))
+            }
+            val bytes = context.contentResolver.openInputStream(saved.uri)!!.use { it.readBytes() }
+            assertTrue(decode(bytes).hasGainmap())
+        } finally {
+            context.contentResolver.delete(saved.uri, null, null)
+        }
+    }
+
+    @Test fun twelveMegapixelsInAFewSeconds() {
+        val src = hdrSource("big.jpg", 4000, 3000)
+        val start = System.nanoTime()
+        val out = Exporter.encode(context, Uri.fromFile(src), 4000, 3000, ExportSettings())
+        val ms = (System.nanoTime() - start) / 1_000_000
+        Log.i("BorderExportTest", "12 MP to Instagram in $ms ms")
+        assertTrue(out.verification.ok)
+        assertTrue("took $ms ms", ms < 10_000)
+    }
+
+    /** [file] with Exif in front, as a camera writes it: date, make, a location and [orientation]. */
+    private fun withExif(file: File, orientation: Int): File {
+        val stand = File(context.cacheDir, "stand.jpg")
+        stand.outputStream().use { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 50, it) }
+        val e = ExifInterface(stand)
+        e.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2026:12:18 10:11:12")
+        e.setAttribute(ExifInterface.TAG_MAKE, "OPPO")
+        e.setAttribute(ExifInterface.TAG_MODEL, "Find X9 Ultra")
+        e.setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+        e.setLatLong(44.84, -0.58)
+        e.saveAttributes()
+        val standBytes = stand.readBytes()
+        val seg = JpegEdit.segments(standBytes)!!.first { it.marker == JpegEdit.APP1 && JpegEdit.startsWith(standBytes, it, "Exif\u0000\u0000") }
+        val out = JpegEdit.insertExif(file.readBytes(), standBytes.copyOfRange(seg.offset, seg.end))!!
+        file.writeBytes(out)
+        assertTrue("fixture keeps its gain map", decode(out).hasGainmap())
+        return file
+    }
+}

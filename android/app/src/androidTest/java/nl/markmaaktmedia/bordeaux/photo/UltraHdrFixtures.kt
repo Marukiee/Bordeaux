@@ -29,18 +29,25 @@ object UltraHdrFixtures {
         return bitmap
     }
 
-    /** A gain map at 1/[scale] of the base: dark (no boost) everywhere, bright on the sun. */
-    fun gainmap(width: Int, height: Int, scale: Int = 4, config: Bitmap.Config = Bitmap.Config.ALPHA_8): Gainmap {
+    /**
+     * A gain map at 1/[scale] of the base: [background] everywhere, full boost on the sun. The defaults are what phones
+     * write (ratioMin 1, so 0 is no boost); [ratioMin] below 1 makes "no boost" a value in the middle, which a test of the
+     * border needs to tell it apart from the photo.
+     */
+    fun gainmap(
+        width: Int, height: Int, scale: Int = 4, config: Bitmap.Config = Bitmap.Config.ALPHA_8,
+        ratioMin: Float = 1f, ratioMax: Float = 4f, background: Int = 0,
+    ): Gainmap {
         val w = (width + scale - 1) / scale
         val h = (height + scale - 1) / scale
         val contents = Bitmap.createBitmap(w, h, config)
         val canvas = Canvas(contents)
-        canvas.drawColor(Color.argb(if (config == Bitmap.Config.ALPHA_8) 0 else 255, 0, 0, 0))
+        canvas.drawColor(if (config == Bitmap.Config.ALPHA_8) Color.argb(background, 0, 0, 0) else Color.argb(255, background, background, background))
         val paint = Paint().apply { color = Color.WHITE; alpha = 255 }
         canvas.drawCircle(w / 2f, h / 2f, minOf(w, h) / 6f, paint)
         return Gainmap(contents).apply {
-            setRatioMin(1f, 1f, 1f)
-            setRatioMax(4f, 4f, 4f)
+            setRatioMin(ratioMin, ratioMin, ratioMin)
+            setRatioMax(ratioMax, ratioMax, ratioMax)
             setGamma(1f, 1f, 1f)
             setEpsilonSdr(1f / 64, 1f / 64, 1f / 64)
             setEpsilonHdr(1f / 64, 1f / 64, 1f / 64)
@@ -50,9 +57,9 @@ object UltraHdrFixtures {
     }
 
     /** Writes an Ultra HDR JPEG of [width] x [height] to [file] and returns it. */
-    fun writeUltraHdr(file: File, width: Int, height: Int, quality: Int = 95): File {
+    fun writeUltraHdr(file: File, width: Int, height: Int, quality: Int = 95, gainmap: Gainmap = gainmap(width, height)): File {
         val bitmap = base(width, height)
-        bitmap.gainmap = gainmap(width, height)
+        bitmap.gainmap = gainmap
         file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it)) }
         return file
     }

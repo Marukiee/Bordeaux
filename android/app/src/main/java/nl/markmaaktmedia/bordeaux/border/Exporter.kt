@@ -12,7 +12,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Everything an export needs to know besides the photo. */
+/**
+ * Everything an export needs to know besides the photo. The defaults are the Instagram preset: 1080 wide, 4:5,
+ * quality 95. [fit] and [join] are for panoramas cut into a carousel.
+ */
 data class ExportSettings(
     val fraction: Float = 0.05f,
     val look: BorderLook = BorderLook(),
@@ -20,13 +23,21 @@ data class ExportSettings(
     val quality: Int = 95,
     /** On by default. The Photo Picker often hands over the photo without a location anyway. */
     val keepLocation: Boolean = true,
+    val format: Format = Format.FourFive,
+    val fit: SlideFit = SlideFit.Whole,
+    val join: SlideJoin = SlideJoin.Seamless,
 )
+
+/** What one photo becomes: the size to decode it at, and one placement per file. */
+class Plan(val photoWidth: Int, val photoHeight: Int, val outputs: List<Placement>) {
+    val isCarousel: Boolean get() = outputs.size > 1
+}
 
 /** One finished JPEG, checked, not yet saved. */
 class Encoded(val bytes: ByteArray, val placement: Placement, val verification: Verification, val exif: Boolean)
 
-/** One saved photo. */
-data class Exported(val uri: Uri, val name: String, val verification: Verification, val exif: Boolean)
+/** One saved file. [slide] counts from 1 in a carousel and is 0 for a single photo. */
+data class Exported(val uri: Uri, val name: String, val verification: Verification, val exif: Boolean, val slide: Int = 0)
 
 /**
  * One photo from picked to saved: decode at the final size, border, encode as (Ultra HDR) JPEG, add Exif, read it back
@@ -35,22 +46,46 @@ data class Exported(val uri: Uri, val name: String, val verification: Verificati
 object Exporter {
     const val FOLDER = "Pictures/Bordeaux"
 
-    fun encode(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings): Encoded {
-        val placement = BorderLayout.place(sourceWidth, sourceHeight, settings.fraction, settings.size)
-        val photo = decode(context, source, placement.photoWidth, placement.photoHeight)
-        val sourceGainmap = photo.gainmap?.takeIf { photo.hasGainmap() && settings.look.keepHdr }
-        val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, settings.look.brightBorder) }
-        val bordered = BorderRenderer.render(photo, placement, settings.look)
-        photo.recycle()
-        val expected = bordered.gainmap?.takeIf { bordered.hasGainmap() }?.let { GainmapMeta.of(it) }
+    /** One photo as one file, or as [slides] carousel slides when that is 2 or more. */
+    fun plan(sourceWidth: Int, sourceHeight: Int, settings: ExportSettings, slides: Int = 0): Plan {
+        if (slides >= CarouselLayout.MIN_SLIDES) {
+            val c = CarouselLayout.place(sourceWidth, sourceHeight, slides, settings.format, settings.fraction, settings.fit, settings.join)
+            return Plan(c.photoWidth, c.photoHeight, c.slides)
+        }
+        val p = BorderLayout.place(sourceWidth, sourceHeight, settings.fraction, settings.size, settings.format)
+        return Plan(p.photoWidth, p.photoHeight, listOf(p))
+    }
 
+    fun encode(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings): Encoded =
+        encodeAll(context, source, sourceWidth, sourceHeight, settings).single()
+
+    /** Every file of one photo, each read back and checked. The photo is decoded once, for all slides. */
+    fun encodeAll(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings, slides: Int = 0): List<Encoded> {
+        val plan = plan(sourceWidth, sourceHeight, settings, slides)
+        // A Story is saved without HDR (see Format.Story); slides are always feed shapes.
+        val look = if (!plan.isCarousel && !settings.format.keepsHdr) settings.look.copy(keepHdr = false) else settings.look
+        val photo = decode(context, source, plan.photoWidth, plan.photoHeight)
+        try {
+            val sourceGainmap = photo.gainmap?.takeIf { photo.hasGainmap() && look.keepHdr }
+            val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, look.brightBorder) }
+            val first = plan.outputs.first()
+            // Every slide has the same size, so one Exif serves them all.
+            val exif = ExifCopy.segment(context, source, first.width, first.height, settings.keepLocation)
+            return plan.outputs.map { placement -> encodeOne(photo, placement, look, settings.quality, exif, fill) }
+        } finally {
+            photo.recycle()
+        }
+    }
+
+    private fun encodeOne(photo: Bitmap, placement: Placement, look: BorderLook, quality: Int, exif: ByteArray?, fill: IntArray?): Encoded {
+        val bordered = BorderRenderer.render(photo, placement, look)
+        val expected = bordered.gainmap?.takeIf { bordered.hasGainmap() }?.let { GainmapMeta.of(it) }
         val plain = ByteArrayOutputStream(placement.width * placement.height / 4).use {
-            check(bordered.compress(Bitmap.CompressFormat.JPEG, settings.quality, it)) { "JPEG encoder failed" }
+            check(bordered.compress(Bitmap.CompressFormat.JPEG, quality, it)) { "JPEG encoder failed" }
             it.toByteArray()
         }
         bordered.recycle()
 
-        val exif = ExifCopy.segment(context, source, placement.width, placement.height, settings.keepLocation)
         val withExif = exif?.let { JpegEdit.putExif(plain, it) }
         if (withExif != null) {
             val checked = ExportCheck.verify(withExif, placement, expected, fill)
@@ -62,13 +97,27 @@ object Exporter {
         return Encoded(plain, placement, ExportCheck.verify(plain, placement, expected, fill), exif = false)
     }
 
-    /** Encodes and saves to Pictures/Bordeaux. A file that cannot be read back at all is not saved. */
-    fun export(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings): Exported {
-        val encoded = encode(context, source, sourceWidth, sourceHeight, settings)
-        check(Problem.Unreadable !in encoded.verification.problems) { "the result could not be read back" }
-        val name = fileName(context, source)
-        val uri = save(context, encoded.bytes, name)
-        return Exported(uri, name, encoded.verification, encoded.exif)
+    /**
+     * Encodes and saves to Pictures/Bordeaux: one file, or the slides numbered in order (_01, _02, ...), which is also
+     * the order the share sheet hands them to Instagram. Nothing is saved when any file cannot be read back at all.
+     */
+    fun export(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings, slides: Int = 0): List<Exported> {
+        val encoded = encodeAll(context, source, sourceWidth, sourceHeight, settings, slides)
+        check(encoded.none { Problem.Unreadable in it.verification.problems }) { "the result could not be read back" }
+        val base = fileName(context, source).removeSuffix(".jpg")
+        val saved = ArrayList<Exported>()
+        try {
+            encoded.forEachIndexed { i, e ->
+                val slide = if (encoded.size > 1) i + 1 else 0
+                val name = if (slide > 0) "${base}_%02d.jpg".format(Locale.ROOT, slide) else "$base.jpg"
+                saved += Exported(save(context, e.bytes, name), name, e.verification, e.exif, slide)
+            }
+        } catch (e: Exception) {
+            // Half a carousel is worse than none: take back what was saved.
+            saved.forEach { runCatching { context.contentResolver.delete(it.uri, null, null) } }
+            throw e
+        }
+        return saved
     }
 
     /** The photo at exactly [width] x [height], upright, with its gain map, in its own colour space. */

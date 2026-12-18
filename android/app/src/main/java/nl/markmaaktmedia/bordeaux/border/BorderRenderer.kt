@@ -25,17 +25,25 @@ data class BorderLook(val color: Int = Color.WHITE, val keepHdr: Boolean = true,
  * change values that are not colours at all.
  */
 object BorderRenderer {
-    /** [photo] must already have the size of [placement]'s photo; decode it at that size. */
+    /**
+     * [photo] must already have [placement]'s photo size; decode it at that size. Only the part inside the placement's
+     * window is drawn, so one decoded panorama serves every slide of a carousel.
+     */
     fun render(photo: Bitmap, placement: Placement, look: BorderLook): Bitmap {
         val space = outputSpace(photo.colorSpace)
         val base = Bitmap.createBitmap(placement.width, placement.height, Bitmap.Config.ARGB_8888, false, space)
         // In the photo's own colour space, so white is white in Display P3 as well.
         base.eraseColor(Color.pack(look.color))
-        Canvas(base).drawBitmap(
-            photo, null,
-            Rect(placement.photoX, placement.photoY, placement.photoX + placement.photoWidth, placement.photoY + placement.photoHeight),
-            Paint(Paint.FILTER_BITMAP_FLAG),
-        )
+        val window = placement.window
+        if (!window.isEmpty) {
+            val canvas = Canvas(base)
+            canvas.clipRect(window.left, window.top, window.right, window.bottom)
+            canvas.drawBitmap(
+                photo, null,
+                Rect(placement.photoX, placement.photoY, placement.photoX + placement.photoWidth, placement.photoY + placement.photoHeight),
+                Paint(Paint.FILTER_BITMAP_FLAG),
+            )
+        }
         val gainmap = photo.gainmap
         if (look.keepHdr && photo.hasGainmap() && gainmap != null) {
             gainmap(gainmap, photo, placement, look.brightBorder)?.let { base.gainmap = it }
@@ -47,20 +55,18 @@ object BorderRenderer {
         var contents = source.gainmapContents
         val single = contents.config == Bitmap.Config.ALPHA_8
         if (!single && contents.config != Bitmap.Config.ARGB_8888) contents = contents.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        // The decoder gave the gain map at the photo's scale (often a quarter); the result gets the same scale.
         val sx = contents.width.toDouble() / photo.width
         val sy = contents.height.toDouble() / photo.height
         val width = max(1, (placement.width * sx).roundToInt())
         val height = max(1, (placement.height * sy).roundToInt())
         val x = (placement.photoX * sx).roundToInt()
         val y = (placement.photoY * sy).roundToInt()
-        val pw = max(1, (placement.photoWidth * sx).roundToInt())
-        val ph = max(1, (placement.photoHeight * sy).roundToInt())
-        // The photo was decoded at its final size, so its gain map already has the size it needs here. Should it be a
-        // pixel off from rounding, scale it; that is filtering of one pixel, not a colour conversion.
-        if (contents.width != pw || contents.height != ph) contents = Bitmap.createScaledBitmap(contents, pw, ph, true)
-        val fx = minOf(pw, width - x)
-        val fy = minOf(ph, height - y)
-        if (fx <= 0 || fy <= 0) return null
+        val window = placement.window
+        val left = (window.left * sx).roundToInt().coerceIn(0, width)
+        val right = (window.right * sx).roundToInt().coerceIn(0, width)
+        val top = (window.top * sy).roundToInt().coerceIn(0, height)
+        val bottom = (window.bottom * sy).roundToInt().coerceIn(0, height)
 
         val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, bright)
         val out = if (single) Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
@@ -76,11 +82,15 @@ object BorderRenderer {
                 dst[p] = fill[0].toByte(); dst[p + 1] = fill[1].toByte(); dst[p + 2] = fill[2].toByte(); dst[p + 3] = 0xFF.toByte()
             }
         }
-        // The photo: its own gain map, row by row.
+        // The photo: its own gain map, row by row, only inside the window.
         val src = ByteArray(contents.rowBytes * contents.height)
         contents.copyPixelsToBuffer(ByteBuffer.wrap(src))
-        for (row in 0 until fy) {
-            System.arraycopy(src, row * contents.rowBytes, dst, (y + row) * out.rowBytes + x * bpp, fx * bpp)
+        val from = max(left, x)
+        val to = minOf(right, x + contents.width)
+        if (to > from) for (row in top until bottom) {
+            val srcRow = row - y
+            if (srcRow !in 0 until contents.height) continue
+            System.arraycopy(src, srcRow * contents.rowBytes + (from - x) * bpp, dst, row * out.rowBytes + from * bpp, (to - from) * bpp)
         }
         out.copyPixelsFromBuffer(ByteBuffer.wrap(dst))
         return copyMetadata(source, out)

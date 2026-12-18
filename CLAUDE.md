@@ -109,3 +109,6 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 
 - 2026-12-18: mijlpaal 1 gebouwd. Mijlpaal 2 (rand om één foto, HDR-controle, Exif, Exporteren in Instellingen) gebouwd;
   release wacht op de signing-secrets (zet Mark zelf).
+- 2026-12-18: mijlpaal 3 met de carrousel erin (Mark wilde een panorama in slides kunnen knippen): formaten, batch ("Alles
+  opslaan"), delen, panorama naar 2 tot 20 slides (hele foto of vullen, doorlopend of eigen rand), pager-voorbeeld. Eén canvas
+  per slide met een venster (`Placement.window`); de gain map wordt langs dezelfde lijnen gesneden (`CarouselExportTest`).

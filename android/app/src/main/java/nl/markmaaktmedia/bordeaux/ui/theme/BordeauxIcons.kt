@@ -158,4 +158,8 @@ object BordeauxIcons {
     val Bright: Painter @Composable get() = painterResource(R.drawable.sym_light_mode)
     val Fill: Painter @Composable get() = painterResource(R.drawable.sym_format_color_fill)
     val Save: Painter @Composable get() = painterResource(R.drawable.sym_save)
+    val Minus: Painter @Composable get() = painterResource(R.drawable.sym_remove)
+    val Carousel: Painter @Composable get() = painterResource(R.drawable.sym_view_carousel)
+    val Panorama: Painter @Composable get() = painterResource(R.drawable.sym_panorama)
+    val Columns: Painter @Composable get() = painterResource(R.drawable.sym_view_week)
 }

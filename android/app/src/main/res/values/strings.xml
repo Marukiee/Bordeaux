@@ -16,7 +16,7 @@
     <string name="photos_clear">Start over</string>
     <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
     <string name="photos_info_sdr">%1$d × %2$d, %3$s, no HDR</string>
-    <string name="photos_next_note">Batch, more formats and sharing come in the next version.</string>
+    <string name="photos_next_note">Your own border colour and upload tips come in a later version.</string>
     <plurals name="photos_unreadable">
         <item quantity="one">%1$d photo could not be read and was left out.</item>
         <item quantity="other">%1$d photos could not be read and were left out.</item>
@@ -90,4 +90,45 @@
     <string name="settings_remove_location">Remove location</string>
     <string name="settings_remove_location_sub">Takes the GPS position out of the saved photo. Date and camera stay in.</string>
     <string name="settings_quality">JPEG quality</string>
+    <string name="panorama_title">Panorama</string>
+    <string name="panorama_post_as">Post as</string>
+    <string name="panorama_single">One photo</string>
+    <string name="panorama_carousel">Carousel</string>
+    <string name="slides_title">Slides</string>
+    <plurals name="slides_count">
+        <item quantity="one">%1$d slide</item>
+        <item quantity="other">%1$d slides</item>
+    </plurals>
+    <string name="slides_fewer">Fewer slides</string>
+    <string name="slides_more">More slides</string>
+    <string name="slide_of">Slide %1$d of %2$d</string>
+    <string name="fit_title">Photo</string>
+    <string name="fit_whole">Whole photo</string>
+    <string name="fit_fill">Fill</string>
+    <string name="join_title">Between slides</string>
+    <string name="join_seamless">Seamless</string>
+    <string name="join_framed">Own border</string>
+    <string name="format_title">Format</string>
+    <string name="format_original">Photo</string>
+    <string name="format_original_note">Keeps the photo\'s own shape.</string>
+    <string name="format_story_note">9:16 is for Stories and is saved without HDR.</string>
+    <plurals name="export_save_slides">
+        <item quantity="one">Save %1$d slide</item>
+        <item quantity="other">Save %1$d slides</item>
+    </plurals>
+    <string name="export_save_all">Save all %1$d</string>
+    <string name="export_working">%1$d of %2$d</string>
+    <plurals name="export_saved_slides">
+        <item quantity="one">%1$d slide saved</item>
+        <item quantity="other">%1$d slides saved</item>
+    </plurals>
+    <plurals name="export_saved_photos">
+        <item quantity="one">%1$d photo saved</item>
+        <item quantity="other">%1$d photos saved</item>
+    </plurals>
+    <string name="export_folder">In Pictures/Bordeaux, in order</string>
+    <string name="export_share">Share</string>
+    <string name="export_sdr_story">9:16 is saved without HDR.</string>
+    <string name="export_mixed">%1$d of %2$d files with HDR ✓. The others came from photos without a gain map.</string>
+    <string name="export_hdr_ok_all">Every file kept its gain map, border neutral. Stays HDR on Instagram.</string>
 </resources>

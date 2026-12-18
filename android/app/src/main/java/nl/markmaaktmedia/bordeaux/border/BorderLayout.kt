@@ -1,13 +1,46 @@
 package nl.markmaaktmedia.bordeaux.border
 
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Where the photo goes on the canvas, in whole pixels. */
-data class Placement(val width: Int, val height: Int, val photoX: Int, val photoY: Int, val photoWidth: Int, val photoHeight: Int) {
-    val border: Int get() = min(photoX, photoY)
+/** A rectangle in whole pixels; right and bottom are not part of it. */
+data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = right - left
+    val height: Int get() = bottom - top
+    val isEmpty: Boolean get() = width <= 0 || height <= 0
+
+    /** What the two have in common; an empty rectangle at this one's corner when that is nothing. */
+    fun intersect(o: PixelRect): PixelRect {
+        val l = max(left, o.left)
+        val t = max(top, o.top)
+        return PixelRect(l, t, max(l, min(right, o.right)), max(t, min(bottom, o.bottom)))
+    }
+
+    fun shift(dx: Int, dy: Int) = PixelRect(left + dx, top + dy, right + dx, bottom + dy)
+}
+
+/**
+ * One output file: a canvas of [width] x [height] in the border colour, with the photo drawn at [photoX], [photoY] in
+ * [photoWidth] x [photoHeight] (the size it is decoded at). The photo shows only inside [window]; on a carousel slide it
+ * runs past the canvas or under the border, and that part stays border.
+ */
+data class Placement(
+    val width: Int,
+    val height: Int,
+    val photoX: Int,
+    val photoY: Int,
+    val photoWidth: Int,
+    val photoHeight: Int,
+    val window: PixelRect = PixelRect(photoX, photoY, photoX + photoWidth, photoY + photoHeight).intersect(PixelRect(0, 0, width, height)),
+) {
+    /** The narrowest border around a single photo. */
+    val border: Int get() = min(window.left, window.top)
+
+    /** How much border is above the photo, everywhere along the top. */
+    val topBand: Int get() = if (window.isEmpty) height else window.top
 }
 
 /** How large the exported file is. */
@@ -19,9 +52,25 @@ enum class ExportSize {
     Full,
 }
 
+/** The shape of the result. [ratio] is width over height; null keeps the photo's own shape. */
+enum class Format(val ratio: Float?) {
+    Original(null),
+    FourFive(4f / 5f),
+    ThreeFour(3f / 4f),
+    Square(1f),
+
+    /** The brief keeps Stories SDR: saved without the gain map. */
+    Story(9f / 16f);
+
+    val keepsHdr: Boolean get() = this != Story
+
+    /** The shapes a carousel can have: Instagram's feed shapes. */
+    val forSlides: Format get() = if (this == FourFive || this == ThreeFour || this == Square) this else FourFive
+}
+
 /**
- * The border around a photo in its own aspect ratio: the same width on all four sides, given as a fraction of the
- * short side of the result (0 to 0.2).
+ * The border around one photo: the same width on all four sides, given as a fraction of the short side of the result
+ * (0 to 0.2). In a fixed [Format] the photo fits inside that border and the rest of the canvas is border too.
  */
 object BorderLayout {
     const val INSTAGRAM_WIDTH = 1080
@@ -36,14 +85,20 @@ object BorderLayout {
      */
     const val ALIGN = 4
 
-    fun place(sourceWidth: Int, sourceHeight: Int, fraction: Float, size: ExportSize): Placement {
+    fun place(sourceWidth: Int, sourceHeight: Int, fraction: Float, size: ExportSize, format: Format = Format.Original): Placement {
         require(sourceWidth > 0 && sourceHeight > 0)
         val f = fraction.coerceIn(0f, MAX_FRACTION).toDouble()
-        return when (size) {
-            ExportSize.Instagram -> instagram(sourceWidth, sourceHeight, f)
-            ExportSize.Full -> full(sourceWidth, sourceHeight, f)
+        val ratio = format.ratio
+        return when {
+            ratio == null && size == ExportSize.Instagram -> instagram(sourceWidth, sourceHeight, f)
+            ratio == null -> full(sourceWidth, sourceHeight, f)
+            size == ExportSize.Instagram -> fixedInstagram(sourceWidth, sourceHeight, f, ratio.toDouble())
+            else -> fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
         }
     }
+
+    /** The canvas of a fixed shape at Instagram's width: 1080 x 1350 for 4:5, 1080 x 1920 for 9:16. */
+    fun instagramCanvas(ratio: Float): Pair<Int, Int> = INSTAGRAM_WIDTH to (INSTAGRAM_WIDTH / ratio).roundToInt()
 
     private fun instagram(sw: Int, sh: Int, f: Double): Placement {
         val w = INSTAGRAM_WIDTH
@@ -72,6 +127,61 @@ object BorderLayout {
             long--
         }
     }
+
+    private fun fixedInstagram(sw: Int, sh: Int, f: Double, r: Double): Placement {
+        val (w, h) = instagramCanvas(r.toFloat())
+        return inCanvas(sw, sh, w, h, border(f, w, h))
+    }
+
+    /** The photo at its own size (up to [MAX_EDGE] for the whole), in the smallest canvas of shape [r] that holds it. */
+    private fun fixedFull(sw: Int, sh: Int, f: Double, r: Double): Placement {
+        var scale = 1.0
+        while (true) {
+            val pw = max(1, (sw * scale).roundToInt())
+            val ph = max(1, (sh * scale).roundToInt())
+            // Border b = f of the canvas's short side; the photo must fit inside it: pw <= w - 2b, ph <= h - 2b.
+            var w: Int
+            var h: Int
+            if (r <= 1) {
+                w = ceil(max(pw / (1 - 2 * f), ph / (1 / r - 2 * f))).toInt()
+                h = (w / r).roundToInt()
+            } else {
+                h = ceil(max(ph / (1 - 2 * f), pw / (r - 2 * f))).toInt()
+                w = (h * r).roundToInt()
+            }
+            val b = border(f, w, h)
+            // Snapping the border can take a pixel or two; grow the canvas to match, keeping its shape.
+            if (pw + 2 * b > w || ph + 2 * b > h) {
+                w = max(w, pw + 2 * b)
+                h = max(h, ph + 2 * b)
+                if (w.toDouble() / h > r) h = ceil(w / r).toInt() else w = ceil(h * r).toInt()
+            }
+            if (max(w, h) <= MAX_EDGE) return inCanvas(pw, ph, w, h, b, exact = true)
+            scale *= MAX_EDGE.toDouble() / max(w, h) * 0.999
+        }
+    }
+
+    /**
+     * The photo as large as fits inside the border of a [w] x [h] canvas, centred. With [exact] it is already at its
+     * final size. Its edges land on whole gain map pixels; that can leave one side up to three pixels wider.
+     */
+    private fun inCanvas(sw: Int, sh: Int, w: Int, h: Int, b: Int, exact: Boolean = false): Placement {
+        val (pw, ph) = if (exact) sw to sh else fitInside(sw.toDouble() / sh, w - 2 * b, h - 2 * b)
+        return Placement(w, h, alignDown((w - pw) / 2), alignDown((h - ph) / 2), pw, ph)
+    }
+
+    /** The border for fraction [f] of the short side of a [w] x [h] canvas, on whole gain map pixels. */
+    internal fun border(f: Double, w: Int, h: Int): Int = snap(f * min(w, h), maxBorder = (min(w, h) - 2) / 2)
+
+    /** The largest size of shape [a] (width over height) inside [w] x [h]. */
+    internal fun fitInside(a: Double, w: Int, h: Int): Pair<Int, Int> =
+        if (a >= w.toDouble() / h) w to max(1, (w / a).roundToInt()) else max(1, (h * a).roundToInt()) to h
+
+    /** The smallest size of shape [a] that covers [w] x [h]. */
+    internal fun cover(a: Double, w: Int, h: Int): Pair<Int, Int> =
+        if (a >= w.toDouble() / h) max(1, (h * a).roundToInt()) to h else w to max(1, (w / a).roundToInt())
+
+    internal fun alignDown(v: Int): Int = v / ALIGN * ALIGN
 
     private fun snap(exact: Double, maxBorder: Int): Int {
         if (exact <= 0.0) return 0

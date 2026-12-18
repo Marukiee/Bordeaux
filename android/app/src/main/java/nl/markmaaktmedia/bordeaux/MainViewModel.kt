@@ -16,10 +16,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Exported
 import nl.markmaaktmedia.bordeaux.border.Exporter
+import nl.markmaaktmedia.bordeaux.border.Format
+import nl.markmaaktmedia.bordeaux.border.SlideFit
+import nl.markmaaktmedia.bordeaux.border.SlideJoin
 import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import nl.markmaaktmedia.bordeaux.photo.Probe
@@ -31,17 +35,28 @@ data class PhotosState(
     val loading: Int = 0,
     /** How many of the last pick Android could not read. */
     val unreadable: Int = 0,
+    /** Panoramas cut into a carousel, with their number of slides. A photo that is not here is saved as one file. */
+    val slides: Map<Uri, Int> = emptyMap(),
     val export: ExportState = ExportState.Idle,
 ) {
     val current: PickedPhoto? get() = photos.getOrNull(selected)
+
+    fun slidesOf(photo: PickedPhoto): Int = slides[photo.uri] ?: 0
+
+    /** What saving [photos] with [settings] would be, to compare with what was saved. */
+    fun job(photos: List<PickedPhoto>, settings: ExportSettings) =
+        ExportJob(photos.map { it.uri }, settings, photos.associate { it.uri to slidesOf(it) })
 }
 
-/** Saving the current photo. Done and Failed remember for which photo and settings, so a changed choice hides them. */
+/** Which photos were saved, with which settings and slide counts. A result shows only while all of that still holds. */
+data class ExportJob(val sources: List<Uri>, val settings: ExportSettings, val slides: Map<Uri, Int>)
+
+/** Saving one photo or all of them, one photo after the other. */
 sealed interface ExportState {
     data object Idle : ExportState
-    data class Working(val source: Uri) : ExportState
-    data class Done(val source: Uri, val settings: ExportSettings, val result: Exported) : ExportState
-    data class Failed(val source: Uri, val settings: ExportSettings, val message: String) : ExportState
+    data class Working(val job: ExportJob, val done: Int) : ExportState
+    data class Done(val job: ExportJob, val results: List<Exported>) : ExportState
+    data class Failed(val message: String) : ExportState
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -82,8 +97,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun select(index: Int) = _state.update { it.copy(selected = index.coerceIn(0, (it.photos.size - 1).coerceAtLeast(0))) }
 
     fun remove(index: Int) = _state.update { s ->
+        val gone = s.photos.getOrNull(index)?.uri
         val photos = s.photos.toMutableList().apply { if (index in indices) removeAt(index) }
-        s.copy(photos = photos, selected = s.selected.coerceAtMost((photos.size - 1).coerceAtLeast(0)))
+        s.copy(photos = photos, selected = s.selected.coerceAtMost((photos.size - 1).coerceAtLeast(0)), slides = s.slides - setOfNotNull(gone))
+    }
+
+    /** Cuts the current panorama into [count] slides, or keeps it one photo with 0. */
+    fun setSlides(count: Int) = _state.update { s ->
+        val photo = s.current ?: return@update s
+        val max = CarouselLayout.maxSlides(photo.width, photo.height, settings.value.format)
+        s.copy(slides = if (count < CarouselLayout.MIN_SLIDES) s.slides - photo.uri else s.slides + (photo.uri to count.coerceAtMost(max)))
     }
 
     fun clear() = _state.update { PhotosState() }
@@ -91,25 +114,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFraction(v: Float) = viewModelScope.launch { prefs.setFraction(v) }
     fun setColour(v: Int) = viewModelScope.launch { prefs.setColour(v) }
     fun setSize(v: ExportSize) = viewModelScope.launch { prefs.setSize(v) }
+    fun setFormat(v: Format) = viewModelScope.launch { prefs.setFormat(v) }
+    fun setFit(v: SlideFit) = viewModelScope.launch { prefs.setFit(v) }
+    fun setJoin(v: SlideJoin) = viewModelScope.launch { prefs.setJoin(v) }
 
-    /** Saves the current photo with the current settings. One at a time. */
+    /** Saves the photo on screen. */
     fun export() {
         val photo = _state.value.current ?: return
-        if (_state.value.export is ExportState.Working) return
-        val settings = settings.value
-        _state.update { it.copy(export = ExportState.Working(photo.uri)) }
+        run(listOf(photo))
+    }
+
+    /** Saves every photo in the strip with the same settings; panoramas as their carousel when one was chosen. */
+    fun exportAll() = run(_state.value.photos)
+
+    private fun run(photos: List<PickedPhoto>) {
+        if (photos.isEmpty() || _state.value.export is ExportState.Working) return
+        val job = _state.value.job(photos, settings.value)
+        _state.update { it.copy(export = ExportState.Working(job, 0)) }
         val app = getApplication<Application>()
         viewModelScope.launch {
-            val result = try {
-                val saved = withContext(Dispatchers.Default) { Exporter.export(app, photo.uri, photo.width, photo.height, settings) }
-                ExportState.Done(photo.uri, settings, saved)
+            val results = ArrayList<Exported>()
+            val outcome = try {
+                photos.forEachIndexed { i, photo ->
+                    results += withContext(Dispatchers.Default) {
+                        Exporter.export(app, photo.uri, photo.width, photo.height, job.settings, job.slides[photo.uri] ?: 0)
+                    }
+                    _state.update { it.copy(export = ExportState.Working(job, i + 1)) }
+                }
+                ExportState.Done(job, results)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // Out of memory included: a photo too large for this phone is a message, not a crash.
-                ExportState.Failed(photo.uri, settings, e.message ?: e.javaClass.simpleName)
+                // Out of memory included: a photo too large for this phone is a message, not a crash. What was saved stays.
+                val message = e.message ?: e.javaClass.simpleName
+                val at = (_state.value.export as? ExportState.Working)?.done ?: 0
+                ExportState.Failed(if (photos.size > 1) "${at + 1} / ${photos.size}: $message" else message)
             }
-            _state.update { it.copy(export = result) }
+            _state.update { it.copy(export = outcome) }
         }
     }
 

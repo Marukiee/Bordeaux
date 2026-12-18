@@ -14,7 +14,7 @@
     <string name="photos_clear">Opnieuw</string>
     <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
     <string name="photos_info_sdr">%1$d × %2$d, %3$s, geen HDR</string>
-    <string name="photos_next_note">Meerdere foto\'s tegelijk, meer formaten en delen komen in de volgende versie.</string>
+    <string name="photos_next_note">Een eigen randkleur en uploadtips komen in een latere versie.</string>
     <plurals name="photos_unreadable">
         <item quantity="one">%1$d foto was niet te lezen en is weggelaten.</item>
         <item quantity="other">%1$d foto\'s waren niet te lezen en zijn weggelaten.</item>
@@ -59,7 +59,7 @@
     <string name="border_colour">Kleur</string>
     <string name="colour_white">Wit</string>
     <string name="colour_black">Zwart</string>
-    <string name="export_size">Formaat</string>
+    <string name="export_size">Grootte</string>
     <string name="size_instagram">Instagram</string>
     <string name="size_full">Volledig</string>
     <string name="export_save">Opslaan</string>
@@ -84,4 +84,45 @@
     <string name="settings_remove_location">Locatie weghalen</string>
     <string name="settings_remove_location_sub">Haalt de GPS-positie uit de opgeslagen foto. Datum en camera blijven erin.</string>
     <string name="settings_quality">JPEG-kwaliteit</string>
+    <string name="panorama_title">Panorama</string>
+    <string name="panorama_post_as">Plaatsen als</string>
+    <string name="panorama_single">Eén foto</string>
+    <string name="panorama_carousel">Carrousel</string>
+    <string name="slides_title">Slides</string>
+    <plurals name="slides_count">
+        <item quantity="one">%1$d slide</item>
+        <item quantity="other">%1$d slides</item>
+    </plurals>
+    <string name="slides_fewer">Minder slides</string>
+    <string name="slides_more">Meer slides</string>
+    <string name="slide_of">Slide %1$d van %2$d</string>
+    <string name="fit_title">Foto</string>
+    <string name="fit_whole">Hele foto</string>
+    <string name="fit_fill">Vullen</string>
+    <string name="join_title">Tussen de slides</string>
+    <string name="join_seamless">Doorlopend</string>
+    <string name="join_framed">Eigen rand</string>
+    <string name="format_title">Formaat</string>
+    <string name="format_original">Foto</string>
+    <string name="format_original_note">Houdt de vorm van de foto zelf.</string>
+    <string name="format_story_note">9:16 is voor Stories en wordt zonder HDR opgeslagen.</string>
+    <plurals name="export_save_slides">
+        <item quantity="one">%1$d slide opslaan</item>
+        <item quantity="other">%1$d slides opslaan</item>
+    </plurals>
+    <string name="export_save_all">Alle %1$d opslaan</string>
+    <string name="export_working">%1$d van %2$d</string>
+    <plurals name="export_saved_slides">
+        <item quantity="one">%1$d slide opgeslagen</item>
+        <item quantity="other">%1$d slides opgeslagen</item>
+    </plurals>
+    <plurals name="export_saved_photos">
+        <item quantity="one">%1$d foto opgeslagen</item>
+        <item quantity="other">%1$d foto\'s opgeslagen</item>
+    </plurals>
+    <string name="export_folder">In Pictures/Bordeaux, op volgorde</string>
+    <string name="export_share">Delen</string>
+    <string name="export_sdr_story">9:16 wordt zonder HDR opgeslagen.</string>
+    <string name="export_mixed">%1$d van %2$d bestanden met HDR ✓. De rest kwam van foto\'s zonder gain map.</string>
+    <string name="export_hdr_ok_all">Elk bestand heeft zijn gain map gehouden, rand neutraal. Blijft HDR op Instagram.</string>
 </resources>

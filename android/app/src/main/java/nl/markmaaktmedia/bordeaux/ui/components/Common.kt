@@ -694,12 +694,14 @@ fun SecondaryPillButton(
     modifier: Modifier = Modifier,
     icon: Painter? = null,
     shape: androidx.compose.ui.graphics.Shape = PillShape,
+    enabled: Boolean = true,
 ) {
     PrimaryPillButton(
         label = label,
         onClick = onClick,
         modifier = modifier,
         icon = icon,
+        enabled = enabled,
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
         shape = shape,

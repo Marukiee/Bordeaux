@@ -112,9 +112,9 @@ object ExportCheck {
      */
     fun borderValue(contents: Bitmap, placement: Placement): IntArray? {
         val sy = contents.height.toDouble() / placement.height
-        if (placement.photoY * sy < 3) return null
+        if (placement.topBand * sy < 3) return null
         val x = (contents.width / 2).coerceIn(0, contents.width - 1)
-        val y = (placement.photoY / 2.0 * sy).toInt().coerceIn(0, contents.height - 1)
+        val y = (placement.topBand / 2.0 * sy).toInt().coerceIn(0, contents.height - 1)
         val raw = ByteArray(contents.rowBytes * contents.height)
         contents.copyPixelsToBuffer(ByteBuffer.wrap(raw))
         return when (contents.config) {

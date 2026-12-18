@@ -68,7 +68,12 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             setFraction = { vm.setFraction(it) },
             setColour = { vm.setColour(it) },
             setSize = { vm.setSize(it) },
+            setFormat = { vm.setFormat(it) },
+            setSlides = vm::setSlides,
+            setFit = { vm.setFit(it) },
+            setJoin = { vm.setJoin(it) },
             save = vm::export,
+            saveAll = vm::exportAll,
             dismissError = vm::dismissExportError,
         )
     }

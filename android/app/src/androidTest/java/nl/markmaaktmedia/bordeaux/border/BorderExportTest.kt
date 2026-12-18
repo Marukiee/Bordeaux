@@ -56,7 +56,7 @@ class BorderExportTest {
 
     @Test fun ultraHdrStaysUltraHdrWithANeutralBorder() {
         val src = hdrSource("hdr.jpg")
-        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f))
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, format = Format.Original))
         val v = out.verification
         assertTrue("problems: ${v.problems}", v.ok)
         assertTrue(v.hdrOk)
@@ -126,7 +126,7 @@ class BorderExportTest {
 
     @Test fun fullSizeKeepsThePixels() {
         val src = hdrSource("full.jpg", 3000, 2000)
-        val out = Exporter.encode(context, Uri.fromFile(src), 3000, 2000, ExportSettings(fraction = 0.05f, size = ExportSize.Full))
+        val out = Exporter.encode(context, Uri.fromFile(src), 3000, 2000, ExportSettings(fraction = 0.05f, size = ExportSize.Full, format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
         assertEquals(3000, out.placement.photoWidth)
         assertEquals(out.placement.width, out.verification.width)
@@ -156,7 +156,7 @@ class BorderExportTest {
         val probe = PhotoProbe.probe(context.contentResolver, Uri.fromFile(src)) as Probe.Ok
         assertEquals("seen upright", 1500, probe.photo.width)
         assertEquals(2000, probe.photo.height)
-        val out = Exporter.encode(context, Uri.fromFile(src), probe.photo.width, probe.photo.height, ExportSettings(fraction = 0.1f))
+        val out = Exporter.encode(context, Uri.fromFile(src), probe.photo.width, probe.photo.height, ExportSettings(fraction = 0.1f, format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
         assertTrue(out.placement.height > out.placement.width)
         assertEquals(ExifInterface.ORIENTATION_NORMAL, ExifInterface(out.bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
@@ -164,7 +164,7 @@ class BorderExportTest {
 
     @Test fun savesIntoPicturesBordeaux() {
         val src = hdrSource("save.jpg")
-        val saved = Exporter.export(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
+        val saved = Exporter.export(context, Uri.fromFile(src), 2000, 1500, ExportSettings()).single()
         try {
             context.contentResolver.query(saved.uri, arrayOf(MediaStore.Images.Media.RELATIVE_PATH, MediaStore.Images.Media.DISPLAY_NAME), null, null, null)!!.use {
                 assertTrue(it.moveToFirst())

@@ -13,13 +13,13 @@ border on both: the photo and its gain map get the same canvas, and the border g
 - Every export is decoded again and checked: gain map present, size and metadata right. The app says HDR ✓ only when that holds.
 - No accounts, no ads, no tracking. The only network use is the update check on GitHub Releases.
 
-> Status: early. v0.1.0 picks photos and shows which ones carry HDR; borders and export follow in the next releases.
+> Status: early. Borders, formats, batch, carousels and sharing work; upload tips and a test kit come next.
 
 ## Screenshots
 
-| Photos | Settings |
-|---|---|
-| ![Photos](docs/screenshots/photos.png) | ![Settings](docs/screenshots/settings.png) |
+| Photos | Carousel | Settings |
+|---|---|---|
+| ![Photos](docs/screenshots/photos.png) | ![Carousel](docs/screenshots/carousel.png) | ![Settings](docs/screenshots/settings.png) |
 
 ## Install
 

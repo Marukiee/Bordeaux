@@ -65,4 +65,52 @@ class BorderLayoutTest {
     @Test fun fractionIsCappedAtTwentyPercent() {
         assertEquals(BorderLayout.place(3000, 4000, 0.2f, ExportSize.Instagram), BorderLayout.place(3000, 4000, 0.9f, ExportSize.Instagram))
     }
+
+    @Test fun fixedFormatsHaveInstagramsSizes() {
+        val sizes = mapOf(Format.FourFive to (1080 to 1350), Format.ThreeFour to (1080 to 1440), Format.Square to (1080 to 1080), Format.Story to (1080 to 1920))
+        for ((format, size) in sizes) for ((w, h) in listOf(4000 to 3000, 3000 to 4000, 7872 to 2912, 1000 to 3000)) for (f in listOf(0f, 0.05f, 0.2f)) {
+            val p = BorderLayout.place(w, h, f, ExportSize.Instagram, format)
+            assertEquals("$format", size, p.width to p.height)
+            val b = BorderLayout.border(f.toDouble(), p.width, p.height)
+            // The photo fits inside the border, touches it on at least one side, and keeps its shape.
+            assertTrue(p.photoX >= b && p.photoY >= b)
+            assertTrue(p.photoX + p.photoWidth <= p.width - b && p.photoY + p.photoHeight <= p.height - b)
+            assertTrue(p.photoWidth == p.width - 2 * b || p.photoHeight == p.height - 2 * b)
+            assertEquals(w.toDouble() / h, p.photoWidth.toDouble() / p.photoHeight, 2.0 / minOf(p.photoWidth, p.photoHeight) * (w.toDouble() / h) + 0.01)
+            assertEquals("photo edges on whole gain map pixels", 0, p.photoX % BorderLayout.ALIGN)
+            assertEquals(0, p.photoY % BorderLayout.ALIGN)
+        }
+    }
+
+    @Test fun aLandscapePhotoIn45GetsBandsAboveAndBelow() {
+        val p = BorderLayout.place(4000, 3000, 0.05f, ExportSize.Instagram, Format.FourFive)
+        assertEquals(1080, p.width)
+        assertEquals(1350, p.height)
+        assertEquals("5% of 1080 is 54, on whole gain map pixels 56", 56, p.border)
+        assertTrue(p.topBand > 200)
+    }
+
+    @Test fun fixedFormatsAtFullSizeKeepThePixels() {
+        for (format in listOf(Format.FourFive, Format.ThreeFour, Format.Square, Format.Story)) for ((w, h) in listOf(4000 to 3000, 3000 to 4000)) {
+            val p = BorderLayout.place(w, h, 0.05f, ExportSize.Full, format)
+            assertEquals(w, p.photoWidth)
+            assertEquals(h, p.photoHeight)
+            assertEquals("$format $w x $h", format.ratio!!.toDouble(), p.width.toDouble() / p.height, 0.002)
+            val b = BorderLayout.border(0.05, p.width, p.height)
+            assertTrue(p.photoX >= b && p.photoY >= b && p.photoX + w <= p.width - b && p.photoY + h <= p.height - b)
+        }
+    }
+
+    @Test fun fixedFormatsAtFullSizeStayUnderTheMaximum() {
+        for (format in listOf(Format.FourFive, Format.Story)) {
+            val p = BorderLayout.place(16320, 12240, 0.1f, ExportSize.Full, format)
+            assertTrue("${p.width} x ${p.height}", maxOf(p.width, p.height) <= BorderLayout.MAX_EDGE)
+            assertTrue(maxOf(p.width, p.height) > BorderLayout.MAX_EDGE * 0.98)
+        }
+    }
+
+    @Test fun theWindowIsThePhotoForASinglePhoto() {
+        val p = BorderLayout.place(4000, 3000, 0.1f, ExportSize.Instagram, Format.Square)
+        assertEquals(PixelRect(p.photoX, p.photoY, p.photoX + p.photoWidth, p.photoY + p.photoHeight), p.window)
+    }
 }

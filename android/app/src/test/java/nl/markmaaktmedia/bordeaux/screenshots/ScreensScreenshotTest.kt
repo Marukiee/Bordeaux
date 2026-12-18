@@ -69,9 +69,20 @@ class ScreensScreenshotTest {
         val settings = ExportSettings()
         val state = picked().let { s ->
             val verification = Verification(hdrExpected = true, problems = emptyList(), width = 1080, height = 1350, hasGainmap = true, borderChecked = true, xmp = true, iso = true)
-            s.copy(export = ExportState.Done(s.photos[0].uri, settings, Exported(Uri.parse("content://test/out"), "Bordeaux_PXL_0001.jpg", verification, exif = true)))
+            s.copy(export = ExportState.Done(s.job(listOf(s.photos[0]), settings), listOf(Exported(Uri.parse("content://test/out"), "Bordeaux_PXL_0001.jpg", verification, exif = true))))
         }
         shot("photos-saved", ThemeMode.LIGHT, 0) { PhotosScreen(state, settings, PhotosActions(), padding) }
+    }
+
+    /** A panorama cut into three slides, on a tall window so the slide controls are in the picture. */
+    @Test fun photosCarousel() {
+        RuntimeEnvironment.setQualifiers("+h2200dp")
+        val uri = Uri.parse("content://test/pano")
+        val state = PhotosState(
+            photos = listOf(PickedPhoto(uri, 7872, 2912, "image/jpeg", true, picture(800, 296, Color.rgb(40, 70, 150), Color.rgb(250, 170, 90)))),
+            slides = mapOf(uri to 3),
+        )
+        shot("photos-carousel", ThemeMode.LIGHT, 0) { PhotosScreen(state, ExportSettings(), PhotosActions(), padding) }
     }
 
     @Test fun settingsLight() = shot("settings", ThemeMode.LIGHT, 1) { SettingsScreen({}, padding) }

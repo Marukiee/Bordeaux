@@ -39,12 +39,9 @@
     <string name="appearance_system">Systeem</string>
     <string name="appearance_light">Licht</string>
     <string name="appearance_dark">Donker</string>
-    <string name="appearance_black">Puur zwart</string>
-    <string name="appearance_black_sub">Voor OLED-schermen, spaart een beetje batterij.</string>
-    <string name="settings_appearance">Uiterlijk</string>
-    <string name="settings_appearance_sub">Accentkleur en paletstijl</string>
-    <string name="appearance_accent">Accent</string>
-    <string name="appearance_style">Paletstijl</string>
+    <string name="appearance_wallpaper_accent">Accent van je achtergrond</string>
+    <string name="appearance_wallpaper_accent_sub">De kleur die Android uit je achtergrond haalt, in plaats van het oranje</string>
+    <string name="appearance_wallpaper_accent_short">Accent van achtergrond</string>
     <string name="settings_language">Taal</string>
     <string name="language_system">Telefoon</string>
 

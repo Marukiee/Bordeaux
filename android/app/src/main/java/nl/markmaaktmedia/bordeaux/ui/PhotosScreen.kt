@@ -193,10 +193,10 @@ private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Uni
         }
         if (state.photos.size + state.loading < MainViewModel.MAX_PHOTOS) item {
             Box(
-                Modifier.size(76.dp).clip(TileShape).background(MaterialTheme.colorScheme.secondaryContainer).bouncyClickable(onClick = onPick),
+                Modifier.size(76.dp).clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).bouncyClickable(onClick = onPick),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(BordeauxIcons.Add, stringResource(R.string.photos_add), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Icon(BordeauxIcons.Add, stringResource(R.string.photos_add), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -27,8 +27,8 @@ import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import nl.markmaaktmedia.bordeaux.ui.PhotosScreen
 import nl.markmaaktmedia.bordeaux.ui.SettingsScreen
-import nl.markmaaktmedia.bordeaux.ui.components.PillNavItem
-import nl.markmaaktmedia.bordeaux.ui.components.PillNavigationBar
+import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
+import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.theme.Appearance
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxTheme
@@ -61,14 +61,14 @@ class ScreensScreenshotTest {
             BordeauxTheme(Appearance(mode = mode)) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Box(Modifier.padding(top = 32.dp)) { screen() }
-                    PillNavigationBar(
+                    FloatingNavBar(
                         items = listOf(
-                            PillNavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
-                            PillNavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
+                            NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
+                            NavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
                         ),
                         selectedIndex = tab,
                         onSelect = {},
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 24.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
                     )
                 }
             }

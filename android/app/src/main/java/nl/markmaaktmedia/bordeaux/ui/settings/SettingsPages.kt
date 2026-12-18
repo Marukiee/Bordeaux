@@ -21,7 +21,6 @@ import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
-import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
 import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
 import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
@@ -31,8 +30,8 @@ import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.LocalAppearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
 
-/** One page under Settings. [Appearance] belongs to [Look] and goes back there. */
-enum class SettingsPage { Look, Appearance, Updates }
+/** One page under Settings. */
+enum class SettingsPage { Look, Updates }
 
 /** The frame of every settings page: back button and title, the groups below. Scrolls as one column, with room for the navigation bar. */
 @Composable
@@ -46,9 +45,9 @@ internal fun SettingsPageFrame(title: String, onBack: () -> Unit, contentPadding
     }
 }
 
-/** Light, dark and pure black change most often, so they are here and not a page further. */
+/** Light or dark, the accent and the language: the whole look on one page, as in MarkMySteps. */
 @Composable
-internal fun LookPage(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit, contentPadding: PaddingValues) {
+internal fun LookPage(onBack: () -> Unit, contentPadding: PaddingValues) {
     val context = LocalContext.current
     val prefs = context.graph.prefs
     val scope = rememberCoroutineScope()
@@ -66,14 +65,13 @@ internal fun LookPage(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit, conten
                 SegmentedPillRow(ThemeMode.entries, appearance.mode, { names.getValue(it) }, { scope.launch { prefs.setThemeMode(it) } }, equalWidth = true)
             }
             SwitchRow(
-                1, 2, BordeauxIcons.DarkMode, stringResource(R.string.appearance_black), stringResource(R.string.appearance_black_sub),
-                appearance.pureBlack, { scope.launch { prefs.setPureBlack(it) } },
+                1, 2, BordeauxIcons.Palette, stringResource(R.string.appearance_wallpaper_accent), stringResource(R.string.appearance_wallpaper_accent_sub),
+                appearance.wallpaperAccent, { scope.launch { prefs.setWallpaperAccent(it) } },
             )
         }
         Spacer(Modifier.height(12.dp))
         SettingsGroup {
-            ActionRow(0, 2, BordeauxIcons.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_sub), { onOpen(SettingsPage.Appearance) })
-            ContentRow(1, 2, BordeauxIcons.Language, stringResource(R.string.settings_language)) {
+            ContentRow(0, 1, BordeauxIcons.Language, stringResource(R.string.settings_language)) {
                 // Changing it restarts the activity, so the current choice always comes from the live configuration.
                 val current = AppLanguage.chosen(context)
                 val names = mapOf(

@@ -38,6 +38,8 @@ fun Modifier.bouncyClickable(
     onClickLabel: String? = null,
     /** Something that happens on a long press, with a buzz. */
     onLongClick: (() -> Unit)? = null,
+    /** Off where something else answers the tap, such as the pill moving over in the navigation bar. */
+    rippled: Boolean = true,
     onClick: () -> Unit,
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
@@ -55,7 +57,7 @@ fun Modifier.bouncyClickable(
     // shrank under the finger.
     combinedClickable(
         interactionSource = interactionSource,
-        indication = ripple(),
+        indication = if (rippled) ripple() else null,
         enabled = enabled,
         role = role,
         onClickLabel = onClickLabel,

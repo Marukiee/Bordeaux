@@ -3,7 +3,8 @@ package nl.markmaaktmedia.bordeaux.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -24,12 +25,10 @@ import kotlinx.coroutines.runBlocking
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-/** How the app looks. All of it is a setting, none of it is baked in. */
+/** How the app looks: MarkMySteps' colours, light or dark, and if you like the accent of your wallpaper in place of the orange. */
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
-    val seed: ColourSeed = ColourSeed.WALLPAPER,
-    val style: PaletteStyle = PaletteStyle.TONAL_SPOT,
-    val pureBlack: Boolean = false,
+    val wallpaperAccent: Boolean = false,
 )
 
 /**
@@ -69,18 +68,15 @@ data class BordeauxExtraColors(
     val online: Color,
     /** The green of a battery that charges: the plain green of the Mac, not the mint of the online dot. */
     val charging: Color,
-    /** True when the pure black surface is in use, so a component can skip its tint. */
-    val isPureBlack: Boolean,
 )
 
 val LocalBordeauxExtraColors = staticCompositionLocalOf {
     BordeauxExtraColors(
-        urgent = BordeauxPalette.Urgent,
-        urgentContainer = BordeauxPalette.UrgentContainerLight,
-        onUrgentContainer = BordeauxPalette.Neutral10,
+        urgent = BordeauxLightScheme.primary,
+        urgentContainer = BordeauxLightScheme.primaryContainer,
+        onUrgentContainer = BordeauxLightScheme.onPrimaryContainer,
         online = Color(0xFF3DDC97),
         charging = Color(0xFF30D158),
-        isPureBlack = false,
     )
 }
 
@@ -90,7 +86,6 @@ private fun blendExtras(from: BordeauxExtraColors, to: BordeauxExtraColors, frac
     onUrgentContainer = lerp(from.onUrgentContainer, to.onUrgentContainer, fraction),
     online = lerp(from.online, to.online, fraction),
     charging = lerp(from.charging, to.charging, fraction),
-    isPureBlack = if (fraction < 0.5f) from.isPureBlack else to.isPureBlack,
 )
 
 /** The scheme and the extras that go with it, so both are blended by the same progress. */
@@ -110,24 +105,18 @@ fun BordeauxTheme(
     val dark = appearance.isDark()
     val context = LocalContext.current
 
-    // The scheme is generated from a seed colour instead of taken from
-    // dynamicLightColorScheme, which only ever produces Tonal Spot. Going through the
-    // generator is what makes the palette style a real setting.
-    val seed = appearance.seed.resolve(context)
-    val usePureBlack = dark && appearance.pureBlack
-
-    val target = remember(seed, appearance.style, dark, usePureBlack) {
+    val target = remember(dark, appearance.wallpaperAccent) {
+        val base = if (dark) BordeauxDarkScheme else BordeauxLightScheme
         Look(
-            scheme = appearanceScheme(seed, appearance.style, dark, usePureBlack),
+            scheme = if (appearance.wallpaperAccent) withWallpaperAccent(base, dark, context) else base,
             extras = BordeauxExtraColors(
-                urgent = BordeauxPalette.Urgent,
-                urgentContainer = if (dark) BordeauxPalette.UrgentContainerDark else BordeauxPalette.UrgentContainerLight,
-                onUrgentContainer = if (dark) BordeauxPalette.Neutral95 else BordeauxPalette.Neutral10,
+                urgent = base.primary,
+                urgentContainer = base.primaryContainer,
+                onUrgentContainer = base.onPrimaryContainer,
                 // The bright green vanishes on a light surface, so light theme gets a deeper one.
                 online = if (dark) Color(0xFF3DDC97) else Color(0xFF0B7A4B),
                 // The same green the Mac uses for it, deeper on a light surface where the bright one vanishes.
                 charging = if (dark) Color(0xFF30D158) else Color(0xFF1A8F37),
-                isPureBlack = usePureBlack,
             ),
         )
     }
@@ -159,8 +148,10 @@ fun BordeauxTheme(
         // background, so the theme sets it once at the root.
         LocalContentColor provides scheme.onBackground,
     ) {
-        MaterialTheme(
+        // The expressive theme and motion, as MarkMySteps has them.
+        MaterialExpressiveTheme(
             colorScheme = scheme,
+            motionScheme = MotionScheme.expressive(),
             typography = BordeauxTypography,
             shapes = BordeauxShapes,
             content = content,

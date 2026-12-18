@@ -21,10 +21,8 @@ import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.InfoRow
 import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
 import nl.markmaaktmedia.bordeaux.ui.components.SwitchRow
-import nl.markmaaktmedia.bordeaux.ui.settings.AppearancePage
 import nl.markmaaktmedia.bordeaux.ui.settings.LookPage
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
-import nl.markmaaktmedia.bordeaux.ui.settings.seedLabel
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.LocalAppearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
@@ -62,7 +60,8 @@ private fun rememberCategorySummaries(): Map<SettingsCategory, String> {
         ThemeMode.DARK -> stringResource(R.string.appearance_dark)
         ThemeMode.SYSTEM -> null
     }
-    val look = listOfNotNull(mode, stringResource(seedLabel(appearance.seed)), languageName).joinToString(", ")
+    val accent = if (appearance.wallpaperAccent) stringResource(R.string.appearance_wallpaper_accent_short) else null
+    val look = listOfNotNull(mode, accent, languageName).joinToString(", ")
     val update by graph.updater.state.collectAsState()
     val updates = if (update is UpdateState.Available) stringResource(R.string.settings_updates_summary_available, BuildConfig.VERSION_NAME)
         else stringResource(R.string.settings_updates_summary, BuildConfig.VERSION_NAME)
@@ -85,12 +84,11 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit, contentPadding: PaddingValues
     }
 }
 
-/** The page that belongs to [page]. Back goes from Appearance to Look, and from the rest to the overview. */
+/** The page that belongs to [page]. Back goes to the overview. */
 @Composable
 fun SettingsPageScreen(page: SettingsPage, onOpen: (SettingsPage) -> Unit, onBack: () -> Unit, contentPadding: PaddingValues) {
     when (page) {
-        SettingsPage.Look -> LookPage(onBack, onOpen, contentPadding)
-        SettingsPage.Appearance -> AppearancePage(onBack, contentPadding)
+        SettingsPage.Look -> LookPage(onBack, contentPadding)
         SettingsPage.Updates -> UpdatesScreen(onBack, contentPadding)
     }
 }

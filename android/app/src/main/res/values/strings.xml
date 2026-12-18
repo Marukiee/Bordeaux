@@ -42,12 +42,9 @@
     <string name="appearance_system">System</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
-    <string name="appearance_black">Pure black</string>
-    <string name="appearance_black_sub">For OLED screens, saves a little battery.</string>
-    <string name="settings_appearance">Appearance</string>
-    <string name="settings_appearance_sub">Accent colour and palette style</string>
-    <string name="appearance_accent">Accent</string>
-    <string name="appearance_style">Palette style</string>
+    <string name="appearance_wallpaper_accent">Accent from your wallpaper</string>
+    <string name="appearance_wallpaper_accent_sub">The colour Android takes from your wallpaper, in place of the orange</string>
+    <string name="appearance_wallpaper_accent_short">Wallpaper accent</string>
     <string name="settings_language">Language</string>
     <string name="language_system">Phone</string>
     <string name="language_english" translatable="false">English</string>

@@ -22,14 +22,21 @@ van GitHub Releases.
 
 Overgenomen uit Keeper (branch `claude/nachtreview-2026-12-17`, de nieuwste stand op 2026-12-18), die het weer uit Tandem en
 MarkMaaktAI heeft. De regels staan in `MarkMaaktAI/CLAUDE.md` ("Designtaal", "Design en animatie"); Mark heeft ze bevestigd.
+**Kleuren en navigatiebalk komen uit MarkMySteps** (Mark, 2026-12-18): `apps/android-native`, `HomeNew.kt` (`LightScheme`,
+`DarkScheme`, `Toolbar`) en de regels in `docs/DESIGN.md`.
 
 - Google Sans Flex (`res/font/gflex_variable.ttf`) met ROND 100, nooit het systeemlettertype.
 - Iconen: Material Symbols Rounded als vector drawables (`sym_*.xml`) via `BordeauxIcons`, nooit `Icons.Rounded`. Nieuwe icoon:
   `google/material-design-icons`, pad `symbols/android/<naam>/materialsymbolsrounded/`.
-- Gegroepeerde slabs (24 dp buiten, 4 dp binnen, 2 dp ertussen), geen scheidingslijnen. Accentkleur en paletstijl zijn instellingen.
+- Kleuren: MarkMySteps' schema's één op één (`ui/theme/Color.kt`): warm papier, inkt in grijsblauw, oranje als enige accent, een
+  gewone donkere modus (geen OLED-zwart). Instelling: licht/donker en "Accent van je achtergrond" (alleen het accent wisselt).
+  `MaterialExpressiveTheme` met `MotionScheme.expressive()`, material3 1.5.0-alpha17 zoals MarkMySteps.
+- De tweede knop is beige (`surfaceContainerHigh`) met grijsblauwe tekst, nooit bleek perzik.
+- Gegroepeerde slabs (24 dp buiten, 4 dp binnen, 2 dp ertussen), geen scheidingslijnen.
 - Alles beweegt via `BordeauxMotion` (springs voor positie en grootte, tweens voor kleur en opacity). `bouncyClickable` (0.96) overal.
 - Laden is `PillSpinner`, nooit `CircularProgressIndicator`. Fouten in `BordeauxDialog`, nooit Material's AlertDialog.
-- Eén bewegende pill in navigatie en keuzes (`PillNavigationBar`, `SegmentedPillRow`). Knoppen in een rij in dezelfde 44 dp-box.
+- Navigatie: de zwevende toolbar van MarkMySteps (`FloatingNavBar`): lichte capsule met zachte schaduw, de open tab groeit uit
+  tot een oranje pil met naam, geen ripple. Keuzes: één bewegende pill (`SegmentedPillRow`). Knoppen in een rij in dezelfde 44 dp-box.
 - Icoon: zelfde opbouw als Keeper (verloop, schuine kaart erachter, zachte schaduw); motief een foto met dikke witte rand op wijnrood.
 
 ## Techniek
@@ -48,9 +55,9 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
 - Emulator-tests draaien in GitHub Actions (`ci.yml`, job "Emulator tests", API 35 x86_64). Een mislukte test staat als annotatie
   op de run (`.github/scripts/junit-annotations.py`). Volgen met `gh api repos/Marukiee/Bordeaux/actions/runs`.
 - De proxy van de container staat de GitHub-API voor Actions-secrets niet toe: geheimen zet Mark zelf in de webinterface.
-- Een push vanuit de container start geen workflow. CI met de hand starten:
-  `gh api -X POST repos/Marukiee/Bordeaux/actions/workflows/ci.yml/dispatches -f ref=<branch>`; een release met
-  `.../release.yml/dispatches -f ref=<branch> -f inputs[tag]=vX.Y.Z -f inputs[publish]=true`.
+- Een push start CI vanzelf (de allereerste push deed dat niet). Met de hand kan ook:
+  `gh api -X POST repos/Marukiee/Bordeaux/actions/workflows/ci.yml/dispatches -f ref=<branch>`. Een release zonder tag-push:
+  `.../release.yml/dispatches -f ref=<branch> -f inputs[tag]=vX.Y.Z -F inputs[publish]=true` (met `false` alleen een testbuild).
 - Schermafbeeldingen zonder emulator: `./gradlew :app:testDebugUnitTest -Pscreenshots` (Robolectric + Roborazzi), PNG's in
   `app/build/outputs/roborazzi/`. Zonder die vlag slaan de gewone tests ze over. Robolectric haalt grote jars van Maven Central, dat
   doorverwijst naar een mirror die de proxy weigert; in de container zet `~/.gradle/init.d/central-mirror.gradle` mavenCentral om

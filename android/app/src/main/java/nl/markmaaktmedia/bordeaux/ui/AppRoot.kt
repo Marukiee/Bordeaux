@@ -36,8 +36,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import nl.markmaaktmedia.bordeaux.MainViewModel
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.graph
-import nl.markmaaktmedia.bordeaux.ui.components.PillNavItem
-import nl.markmaaktmedia.bordeaux.ui.components.PillNavigationBar
+import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
+import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 
@@ -58,13 +58,12 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
 
-    // Appearance belongs to Look and goes back there; every other page goes back to the overview.
-    val pageBack: () -> Unit = { page = if (page == SettingsPage.Appearance) SettingsPage.Look else null }
+    val pageBack: () -> Unit = { page = null }
     BackHandler(enabled = tab == 1 && page != null) { pageBack() }
 
     val items = listOf(
-        PillNavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
-        PillNavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
+        NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
+        NavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
     )
     val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
 
@@ -87,12 +86,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 else -> SettingsScreen({ page = it }, padding)
             }
         }
-        PillNavigationBar(
+        FloatingNavBar(
             items = items,
             selectedIndex = tab,
             onSelect = { tab = it; page = null },
-            // As in Tandem and Keeper: 20 dp from the sides, not to the edge.
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
         )
     }
 }

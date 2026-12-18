@@ -8,15 +8,20 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 
 class JpegEditTest {
-    /** A file shaped like the platform's Ultra HDR output: JFIF, XMP, MPF, a scan, then a second JPEG behind it. */
-    private fun ultraHdrLike(little: Boolean): ByteArray {
+    /**
+     * A file shaped like an Ultra HDR JPEG: JFIF, XMP, MPF, a scan, then a second JPEG behind it. With [skiaExif] the
+     * encoder's own small Exif sits in front of the MPF, as Skia writes it; with [exifAfterMpf] behind it.
+     */
+    private fun ultraHdrLike(little: Boolean, skiaExif: Boolean = false, exifAfterMpf: Boolean = false): ByteArray {
         val gain = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 4, 5, 0xFF.toByte(), 0xD9.toByte())
         fun primary(primaryLength: Int, gainOffset: Int): ByteArray {
             val out = ByteArrayOutputStream()
             out.write(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
             out.write(JpegEdit.app(JpegEdit.APP0, "JFIF\u0000\u0001\u0001\u0000\u0000\u0001\u0000\u0001\u0000\u0000".toByteArray(Charsets.ISO_8859_1)))
+            if (skiaExif) out.write(small)
             out.write(JpegEdit.app(JpegEdit.APP1, "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta/>".toByteArray(Charsets.ISO_8859_1)))
             out.write(JpegEdit.app(JpegEdit.APP2, mpf(little, primaryLength, gain.size, gainOffset)))
+            if (exifAfterMpf) out.write(small)
             out.write(byteArrayOf(0xFF.toByte(), 0xDA.toByte(), 0, 2, 9, 9, 9, 0xFF.toByte(), 0xD9.toByte()))
             return out.toByteArray()
         }
@@ -46,6 +51,8 @@ class JpegEditTest {
 
     private fun ByteArray.indexOfSequence(s: ByteArray): Int = (0..size - s.size).first { i -> s.indices.all { this[i + it] == s[it] } }
 
+    /** The 50-byte Exif Skia writes: only the Exif version. */
+    private val small = JpegEdit.app(JpegEdit.APP1, "Exif\u0000\u0000MM\u0000\u002A\u0000\u0000\u0000\u0008".toByteArray(Charsets.ISO_8859_1) + ByteArray(36))
     private val exif = JpegEdit.app(JpegEdit.APP1, "Exif\u0000\u0000MM\u0000\u002A\u0000\u0000\u0000\u0008\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + ByteArray(40))
 
     @Test fun theFixtureIsRight() {
@@ -59,30 +66,55 @@ class JpegEditTest {
         }
     }
 
+    /** The gain map is where MPF says, MPF's primary length is where it starts, and the bytes there are the gain map. */
+    private fun assertGainmapFound(before: ByteArray, after: ByteArray) {
+        val images = JpegEdit.mpfImages(after)!!
+        val gainStart = images[1].first.toInt()
+        assertEquals("primary length follows the edit", gainStart.toLong(), images[0].second)
+        assertArrayEquals(before.copyOfRange(before.size - 9, before.size), after.copyOfRange(gainStart, gainStart + 9))
+    }
+
     @Test fun exifGoesAfterJfifAndTheGainMapIsStillFound() {
         for (little in listOf(true, false)) {
             val before = ultraHdrLike(little)
-            val after = JpegEdit.insertExif(before, exif)
+            val after = JpegEdit.putExif(before, exif)
             assertNotNull(after)
             after!!
             val segs = JpegEdit.segments(after)!!
             assertEquals(listOf(JpegEdit.APP0, JpegEdit.APP1, JpegEdit.APP1, JpegEdit.APP2), segs.map { it.marker })
             assertEquals(true, JpegEdit.startsWith(after, segs[1], "Exif\u0000\u0000"))
-            val images = JpegEdit.mpfImages(after)!!
-            val gainStart = images[1].first.toInt()
-            assertEquals("primary length follows the insert", gainStart.toLong(), images[0].second)
-            assertArrayEquals(before.copyOfRange(before.size - 9, before.size), after.copyOfRange(gainStart, gainStart + 9))
+            assertGainmapFound(before, after)
         }
     }
 
-    @Test fun aFileWithExifIsLeftAlone() {
-        val once = JpegEdit.insertExif(ultraHdrLike(true), exif)!!
-        assertNull(JpegEdit.insertExif(once, exif))
+    @Test fun theEncodersOwnExifIsReplaced() {
+        for (little in listOf(true, false)) {
+            val before = ultraHdrLike(little, skiaExif = true)
+            val after = JpegEdit.putExif(before, exif)!!
+            assertEquals(before.size + exif.size - small.size, after.size)
+            val exifs = JpegEdit.segments(after)!!.filter { it.marker == JpegEdit.APP1 && JpegEdit.startsWith(after, it, "Exif\u0000\u0000") }
+            assertEquals("one Exif, ours", exif.size - 4, exifs.single().payloadLength)
+            assertGainmapFound(before, after)
+        }
+    }
+
+    @Test fun exifBehindTheMpfMovesOnlyTheGainMap() {
+        for (little in listOf(true, false)) {
+            val before = ultraHdrLike(little, exifAfterMpf = true)
+            assertGainmapFound(before, before)
+            val after = JpegEdit.putExif(before, exif)!!
+            assertGainmapFound(before, after)
+        }
+    }
+
+    @Test fun replacingTwiceGivesTheSameFile() {
+        val once = JpegEdit.putExif(ultraHdrLike(true), exif)!!
+        assertArrayEquals(once, JpegEdit.putExif(once, exif))
     }
 
     @Test fun aPlainJpegGetsExifToo() {
         val plain = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xDA.toByte(), 0, 2, 0xFF.toByte(), 0xD9.toByte())
-        val out = JpegEdit.insertExif(plain, exif)!!
+        val out = JpegEdit.putExif(plain, exif)!!
         assertEquals(plain.size + exif.size, out.size)
         assertEquals(JpegEdit.APP1, JpegEdit.segments(out)!!.single().marker)
     }

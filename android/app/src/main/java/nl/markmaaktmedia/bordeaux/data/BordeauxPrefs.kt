@@ -4,11 +4,16 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import nl.markmaaktmedia.bordeaux.border.BorderLook
+import nl.markmaaktmedia.bordeaux.border.ExportSettings
+import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.ui.theme.Appearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
 
@@ -21,6 +26,13 @@ class BordeauxPrefs(private val context: Context) {
     private object K {
         val themeMode = stringPreferencesKey("theme_mode")
         val wallpaperAccent = booleanPreferencesKey("wallpaper_accent")
+        val fraction = floatPreferencesKey("border_fraction")
+        val colour = intPreferencesKey("border_colour")
+        val size = stringPreferencesKey("export_size")
+        val quality = intPreferencesKey("jpeg_quality")
+        val keepHdr = booleanPreferencesKey("keep_hdr")
+        val bright = booleanPreferencesKey("bright_border")
+        val keepLocation = booleanPreferencesKey("keep_location")
     }
 
     val appearance: Flow<Appearance> = data.map { p ->
@@ -29,6 +41,29 @@ class BordeauxPrefs(private val context: Context) {
             wallpaperAccent = p[K.wallpaperAccent] ?: false,
         )
     }.distinctUntilChanged()
+    /** How the next export looks and what it keeps. The defaults are the Instagram preset (see [ExportSettings]). */
+    val export: Flow<ExportSettings> = data.map { p ->
+        val d = ExportSettings()
+        ExportSettings(
+            fraction = p[K.fraction] ?: d.fraction,
+            look = BorderLook(
+                color = p[K.colour] ?: d.look.color,
+                keepHdr = p[K.keepHdr] ?: d.look.keepHdr,
+                brightBorder = p[K.bright] ?: d.look.brightBorder,
+            ),
+            size = p[K.size]?.let { runCatching { ExportSize.valueOf(it) }.getOrNull() } ?: d.size,
+            quality = p[K.quality] ?: d.quality,
+            keepLocation = p[K.keepLocation] ?: d.keepLocation,
+        )
+    }.distinctUntilChanged()
+    suspend fun setFraction(v: Float) = edit { it[K.fraction] = v }
+    suspend fun setColour(v: Int) = edit { it[K.colour] = v }
+    suspend fun setSize(v: ExportSize) = edit { it[K.size] = v.name }
+    suspend fun setQuality(v: Int) = edit { it[K.quality] = v }
+    suspend fun setKeepHdr(v: Boolean) = edit { it[K.keepHdr] = v }
+    suspend fun setBrightBorder(v: Boolean) = edit { it[K.bright] = v }
+    suspend fun setKeepLocation(v: Boolean) = edit { it[K.keepLocation] = v }
+
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[K.themeMode] = mode.name }
     suspend fun setWallpaperAccent(on: Boolean) = edit { it[K.wallpaperAccent] = on }
 

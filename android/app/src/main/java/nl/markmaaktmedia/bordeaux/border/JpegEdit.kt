@@ -1,12 +1,11 @@
 package nl.markmaaktmedia.bordeaux.border
 
 /**
- * Small edits to a finished JPEG at byte level, for what the platform encoder does not write: our Exif.
+ * Small edits to a finished JPEG at byte level, for what the platform encoder does not write: the photo's Exif.
  *
  * An Ultra HDR JPEG is the primary image with the gain map JPEG right behind it. The MPF directory in the primary
  * image's header says where that second image starts, counted from the MPF header itself, and how long the primary
- * image is. Inserting a segment in front of the MPF directory moves the directory and the gain map by the same amount,
- * so the offset stays right; only the primary image's length grows, and that is patched here.
+ * image is. Both are patched here when a segment changes size.
  */
 object JpegEdit {
     const val APP0 = 0xE0
@@ -68,23 +67,35 @@ object JpegEdit {
     }
 
     /**
-     * Puts [segment] (a whole APP1 Exif segment) right after SOI and a JFIF APP0, where readers look for Exif, and keeps
-     * the MPF directory right. Null when the file already has Exif, or when the result would not point at the gain map
-     * any more: then the caller keeps the file as it was (the gain map wins over Exif).
+     * Puts [segment] (a whole APP1 Exif segment) in the primary image: in place of the Exif that is there, else right
+     * after SOI and a JFIF APP0, where readers look for it. The platform's Ultra HDR encoder (Skia) writes an Exif of
+     * its own that holds only the Exif version, so replacing it loses nothing. The MPF directory is kept right; null
+     * when the result would not point at the gain map any more, and then the caller keeps the file as it was (the gain
+     * map wins over Exif).
      */
-    fun insertExif(jpeg: ByteArray, segment: ByteArray): ByteArray? {
+    fun putExif(jpeg: ByteArray, segment: ByteArray): ByteArray? {
         val segs = segments(jpeg) ?: return null
-        if (segs.any { it.marker == APP1 && startsWith(jpeg, it, "Exif\u0000\u0000") }) return null
-        val at = segs.firstOrNull()?.takeIf { it.marker == APP0 }?.end ?: 2
-        val out = ByteArray(jpeg.size + segment.size)
-        System.arraycopy(jpeg, 0, out, 0, at)
-        System.arraycopy(segment, 0, out, at, segment.size)
-        System.arraycopy(jpeg, at, out, at + segment.size, jpeg.size - at)
+        val old = segs.firstOrNull { it.marker == APP1 && startsWith(jpeg, it, "Exif\u0000\u0000") }
+        val cutStart = old?.offset ?: segs.firstOrNull()?.takeIf { it.marker == APP0 }?.end ?: 2
+        val cutEnd = old?.end ?: cutStart
+        val delta = segment.size - (cutEnd - cutStart)
+        val out = ByteArray(jpeg.size + delta)
+        System.arraycopy(jpeg, 0, out, 0, cutStart)
+        System.arraycopy(segment, 0, out, cutStart, segment.size)
+        System.arraycopy(jpeg, cutEnd, out, cutStart + segment.size, jpeg.size - cutEnd)
 
+        val mpfBefore = Mpf.find(jpeg) ?: return out
         val before = mpfImages(jpeg) ?: return out
         val mpf = Mpf.find(out) ?: return null
-        // The primary image grew by the segment; the second image's offset is relative and stays as it is.
-        mpf.put32(mpf.entries + 4, before[0].second + segment.size)
+        // The primary image grows or shrinks by the difference. Offsets count from the MPF header: an edit in front of
+        // it moves header and gain map alike, an edit behind it (Exif after MPF) moves only the gain map.
+        mpf.put32(mpf.entries + 4, before[0].second + delta)
+        if (cutStart > mpfBefore.tiff) {
+            for (i in 1 until mpf.count) {
+                val at = mpf.entries + 16 * i + 8
+                mpf.put32(at, mpf.u32(at) + delta)
+            }
+        }
         val after = mpfImages(out) ?: return null
         for (i in 1 until after.size) {
             val start = after[i].first.toInt()

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
@@ -31,7 +34,7 @@ import nl.markmaaktmedia.bordeaux.ui.theme.LocalAppearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
 
 /** One page under Settings. */
-enum class SettingsPage { Look, Updates }
+enum class SettingsPage { Export, Look, Updates }
 
 /** The frame of every settings page: back button and title, the groups below. Scrolls as one column, with room for the navigation bar. */
 @Composable
@@ -81,6 +84,42 @@ internal fun LookPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                 )
                 SegmentedPillRow(listOf("", "en", "nl"), current.takeIf { it in names } ?: "", { names.getValue(it) }, { AppLanguage.set(context, it) }, equalWidth = true)
             }
+        }
+    }
+}
+
+/** The qualities on offer. 95 is the default: Instagram recompresses anyway, and below 92 the sky starts to band. */
+internal val Qualities = listOf(90, 92, 95, 98)
+
+/** What every export keeps or leaves out. Border width, colour and size are chosen on the photo itself. */
+@Composable
+internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
+    val prefs = LocalContext.current.graph.prefs
+    val scope = rememberCoroutineScope()
+    val settings by prefs.export.collectAsState(ExportSettings())
+
+    SettingsPageFrame(stringResource(R.string.settings_export), onBack, contentPadding) {
+        SectionHeader(stringResource(R.string.badge_hdr))
+        SettingsGroup {
+            SwitchRow(
+                0, 2, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
+                settings.look.keepHdr, { scope.launch { prefs.setKeepHdr(it) } },
+            )
+            // Only means something while the gain map is written.
+            SwitchRow(
+                1, 2, BordeauxIcons.Bright, stringResource(R.string.settings_bright_border), stringResource(R.string.settings_bright_border_sub),
+                settings.look.brightBorder, { scope.launch { prefs.setBrightBorder(it) } }, enabled = settings.look.keepHdr,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            ContentRow(0, 2, BordeauxIcons.Quality, stringResource(R.string.settings_quality)) {
+                SegmentedPillRow(Qualities, settings.quality.takeIf { it in Qualities } ?: 95, { it.toString() }, { scope.launch { prefs.setQuality(it) } }, equalWidth = true)
+            }
+            SwitchRow(
+                1, 2, BordeauxIcons.LocationOff, stringResource(R.string.settings_remove_location), stringResource(R.string.settings_remove_location_sub),
+                !settings.keepLocation, { scope.launch { prefs.setKeepLocation(!it) } },
+            )
         }
     }
 }

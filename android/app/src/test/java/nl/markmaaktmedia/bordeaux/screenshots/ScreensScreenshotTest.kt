@@ -22,11 +22,19 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import nl.markmaaktmedia.bordeaux.ExportState
 import nl.markmaaktmedia.bordeaux.PhotosState
 import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.border.BorderLook
+import nl.markmaaktmedia.bordeaux.border.ExportSettings
+import nl.markmaaktmedia.bordeaux.border.Exported
+import nl.markmaaktmedia.bordeaux.border.Verification
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
+import nl.markmaaktmedia.bordeaux.ui.PhotosActions
 import nl.markmaaktmedia.bordeaux.ui.PhotosScreen
+import nl.markmaaktmedia.bordeaux.ui.SettingsPageScreen
 import nl.markmaaktmedia.bordeaux.ui.SettingsScreen
+import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
 import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.theme.Appearance
@@ -37,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -49,12 +58,25 @@ class ScreensScreenshotTest {
 
     private val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
 
-    @Test fun photosEmptyLight() = shot("photos-empty-light", ThemeMode.LIGHT, 0) { PhotosScreen(PhotosState(), {}, {}, {}, {}, padding) }
-    @Test fun photosEmptyDark() = shot("photos-empty-dark", ThemeMode.DARK, 0) { PhotosScreen(PhotosState(), {}, {}, {}, {}, padding) }
-    @Test fun photosLight() = shot("photos", ThemeMode.LIGHT, 0) { PhotosScreen(picked(), {}, {}, {}, {}, padding) }
-    @Test fun photosDark() = shot("photos-dark", ThemeMode.DARK, 0) { PhotosScreen(picked(), {}, {}, {}, {}, padding) }
+    @Test fun photosEmptyLight() = shot("photos-empty-light", ThemeMode.LIGHT, 0) { PhotosScreen(PhotosState(), ExportSettings(), PhotosActions(), padding) }
+    @Test fun photosEmptyDark() = shot("photos-empty-dark", ThemeMode.DARK, 0) { PhotosScreen(PhotosState(), ExportSettings(), PhotosActions(), padding) }
+    @Test fun photosLight() = shot("photos", ThemeMode.LIGHT, 0) { PhotosScreen(picked(), ExportSettings(), PhotosActions(), padding) }
+    @Test fun photosDark() = shot("photos-dark", ThemeMode.DARK, 0) { PhotosScreen(picked(), ExportSettings(fraction = 0.08f, look = BorderLook(color = Color.BLACK)), PhotosActions(), padding) }
+
+    /** The whole screen after a save, on a tall window so the result card is in the picture. */
+    @Test fun photosSaved() {
+        RuntimeEnvironment.setQualifiers("+h1800dp")
+        val settings = ExportSettings()
+        val state = picked().let { s ->
+            val verification = Verification(hdrExpected = true, problems = emptyList(), width = 1080, height = 1350, hasGainmap = true, borderChecked = true, xmp = true, iso = true)
+            s.copy(export = ExportState.Done(s.photos[0].uri, settings, Exported(Uri.parse("content://test/out"), "Bordeaux_PXL_0001.jpg", verification, exif = true)))
+        }
+        shot("photos-saved", ThemeMode.LIGHT, 0) { PhotosScreen(state, settings, PhotosActions(), padding) }
+    }
+
     @Test fun settingsLight() = shot("settings", ThemeMode.LIGHT, 1) { SettingsScreen({}, padding) }
     @Test fun settingsDark() = shot("settings-dark", ThemeMode.DARK, 1) { SettingsScreen({}, padding) }
+    @Test fun exportSettings() = shot("settings-export", ThemeMode.LIGHT, 1) { SettingsPageScreen(SettingsPage.Export, {}, {}, padding) }
 
     private fun shot(name: String, mode: ThemeMode, tab: Int, screen: @Composable () -> Unit) {
         compose.setContent {

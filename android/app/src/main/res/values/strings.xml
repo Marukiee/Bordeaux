@@ -16,12 +16,13 @@
     <string name="photos_clear">Start over</string>
     <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
     <string name="photos_info_sdr">%1$d × %2$d, %3$s, no HDR</string>
-    <string name="photos_next_note">Borders and Instagram export come in the next version.</string>
+    <string name="photos_next_note">Batch, more formats and sharing come in the next version.</string>
     <plurals name="photos_unreadable">
         <item quantity="one">%1$d photo could not be read and was left out.</item>
         <item quantity="other">%1$d photos could not be read and were left out.</item>
     </plurals>
     <string name="badge_hdr" translatable="false">HDR</string>
+    <string name="export_hdr_badge" translatable="false">HDR ✓</string>
 
     <!-- Settings, as in Keeper -->
     <string name="settings_title">Settings</string>
@@ -51,9 +52,42 @@
     <string name="language_dutch" translatable="false">Nederlands</string>
 
     <!-- Shared components -->
+    <string name="generic_copy">Copy</string>
     <string name="generic_ok">OK</string>
     <string name="help_title">Help</string>
     <string name="swipe_delete">Delete</string>
     <string name="swipe_pin">Pin</string>
     <string name="swipe_unpin">Unpin</string>
+
+    <string name="border_title">Border</string>
+    <string name="border_width">Width</string>
+    <string name="border_width_value">%1$d%%</string>
+    <string name="border_colour">Colour</string>
+    <string name="colour_white">White</string>
+    <string name="colour_black">Black</string>
+    <string name="export_size">Size</string>
+    <string name="size_instagram">Instagram</string>
+    <string name="size_full">Full size</string>
+    <string name="export_save">Save</string>
+    <string name="export_saved">Saved in Pictures/Bordeaux</string>
+    <string name="export_open">Open</string>
+    <string name="export_hdr_ok">Gain map kept, border neutral. Stays HDR on Instagram.</string>
+    <string name="export_hdr_ok_short">Gain map kept. Stays HDR on Instagram.</string>
+    <string name="export_sdr_source">This photo has no gain map, so it is a normal JPEG.</string>
+    <string name="export_sdr_chosen">Saved without HDR: Keep HDR is off in Settings.</string>
+    <string name="export_problem_lost">The gain map did not survive: this file is SDR.</string>
+    <string name="export_problem_metadata">The gain map settings came out different: HDR may look different.</string>
+    <string name="export_problem_border">The border\'s gain map is off: it may glow or look grey on an HDR screen.</string>
+    <string name="export_problem_size">The size came out different than planned.</string>
+    <string name="export_failed">Could not save</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_export_summary">Quality %1$d</string>
+    <string name="settings_export_summary_hdr">HDR, quality %1$d</string>
+    <string name="settings_keep_hdr">Keep HDR</string>
+    <string name="settings_keep_hdr_sub">Write the gain map, so the photo stays HDR on Instagram</string>
+    <string name="settings_bright_border">Bright border</string>
+    <string name="settings_bright_border_sub">The border lights up on HDR screens, as bright as the brightest part of the photo</string>
+    <string name="settings_remove_location">Remove location</string>
+    <string name="settings_remove_location_sub">Date and camera stay in the file</string>
+    <string name="settings_quality">JPEG quality</string>
 </resources>

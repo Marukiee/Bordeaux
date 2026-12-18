@@ -58,6 +58,21 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
 
+    val settings by vm.settings.collectAsState()
+    val actions = remember(vm) {
+        PhotosActions(
+            pick = openPicker,
+            select = vm::select,
+            remove = vm::remove,
+            clear = vm::clear,
+            setFraction = { vm.setFraction(it) },
+            setColour = { vm.setColour(it) },
+            setSize = { vm.setSize(it) },
+            save = vm::export,
+            dismissError = vm::dismissExportError,
+        )
+    }
+
     val pageBack: () -> Unit = { page = null }
     BackHandler(enabled = tab == 1 && page != null) { pageBack() }
 
@@ -74,14 +89,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             label = "screen",
         ) { (currentTab, currentPage) ->
             when {
-                currentTab == 0 -> PhotosScreen(
-                    state = state,
-                    onPick = openPicker,
-                    onSelect = vm::select,
-                    onRemove = vm::remove,
-                    onClear = vm::clear,
-                    contentPadding = padding,
-                )
+                currentTab == 0 -> PhotosScreen(state, settings, actions, padding)
                 currentPage != null -> SettingsPageScreen(currentPage, { page = it }, pageBack, padding)
                 else -> SettingsScreen({ page = it }, padding)
             }

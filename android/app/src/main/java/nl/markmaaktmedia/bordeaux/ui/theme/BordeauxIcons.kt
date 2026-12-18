@@ -148,4 +148,14 @@ object BordeauxIcons {
     val Sync: Painter @Composable get() = painterResource(R.drawable.sym_sync)
     val Person: Painter @Composable get() = painterResource(R.drawable.sym_person)
     val Restart: Painter @Composable get() = painterResource(R.drawable.sym_restart_alt)
+
+    // Bordeaux: border, export and HDR.
+    val Border: Painter @Composable get() = painterResource(R.drawable.sym_border_outer)
+    val Hdr: Painter @Composable get() = painterResource(R.drawable.sym_hdr_on)
+    val LocationOff: Painter @Composable get() = painterResource(R.drawable.sym_location_off)
+    val Quality: Painter @Composable get() = painterResource(R.drawable.sym_high_quality)
+    val AspectRatio: Painter @Composable get() = painterResource(R.drawable.sym_aspect_ratio)
+    val Bright: Painter @Composable get() = painterResource(R.drawable.sym_light_mode)
+    val Fill: Painter @Composable get() = painterResource(R.drawable.sym_format_color_fill)
+    val Save: Painter @Composable get() = painterResource(R.drawable.sym_save)
 }

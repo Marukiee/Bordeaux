@@ -201,7 +201,7 @@ class BorderExportTest {
         e.saveAttributes()
         val standBytes = stand.readBytes()
         val seg = JpegEdit.segments(standBytes)!!.first { it.marker == JpegEdit.APP1 && JpegEdit.startsWith(standBytes, it, "Exif\u0000\u0000") }
-        val out = JpegEdit.insertExif(file.readBytes(), standBytes.copyOfRange(seg.offset, seg.end))!!
+        val out = JpegEdit.putExif(file.readBytes(), standBytes.copyOfRange(seg.offset, seg.end))!!
         file.writeBytes(out)
         assertTrue("fixture keeps its gain map", decode(out).hasGainmap())
         return file

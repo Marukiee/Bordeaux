@@ -50,7 +50,7 @@ object Exporter {
         bordered.recycle()
 
         val exif = ExifCopy.segment(context, source, placement.width, placement.height, settings.keepLocation)
-        val withExif = exif?.let { JpegEdit.insertExif(plain, it) }
+        val withExif = exif?.let { JpegEdit.putExif(plain, it) }
         if (withExif != null) {
             val checked = ExportCheck.verify(withExif, placement, expected, fill)
             if (checked.ok) return Encoded(withExif, placement, checked, exif = true)

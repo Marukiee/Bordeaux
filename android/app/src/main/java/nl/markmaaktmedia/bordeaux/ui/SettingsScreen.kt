@@ -16,11 +16,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import nl.markmaaktmedia.bordeaux.BuildConfig
 import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.InfoRow
 import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
 import nl.markmaaktmedia.bordeaux.ui.components.SwitchRow
+import nl.markmaaktmedia.bordeaux.ui.settings.ExportPage
 import nl.markmaaktmedia.bordeaux.ui.settings.LookPage
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
@@ -32,17 +34,19 @@ import nl.markmaaktmedia.markupdate.ui.UpdateBar
 
 /** The categories on the overview, in groups as in Tandem and Keeper; each opens its own page. */
 private enum class SettingsCategory(val page: SettingsPage, val title: Int) {
+    Export(SettingsPage.Export, R.string.settings_export),
     Look(SettingsPage.Look, R.string.settings_look),
     Updates(SettingsPage.Updates, R.string.settings_updates),
 }
 
 private val Groups = listOf(
-    listOf(SettingsCategory.Look),
+    listOf(SettingsCategory.Export, SettingsCategory.Look),
     listOf(SettingsCategory.Updates),
 )
 
 @Composable
 private fun SettingsCategory.icon(): Painter = when (this) {
+    SettingsCategory.Export -> BordeauxIcons.Save
     SettingsCategory.Look -> BordeauxIcons.Palette
     SettingsCategory.Updates -> BordeauxIcons.Update
 }
@@ -65,7 +69,11 @@ private fun rememberCategorySummaries(): Map<SettingsCategory, String> {
     val update by graph.updater.state.collectAsState()
     val updates = if (update is UpdateState.Available) stringResource(R.string.settings_updates_summary_available, BuildConfig.VERSION_NAME)
         else stringResource(R.string.settings_updates_summary, BuildConfig.VERSION_NAME)
-    return mapOf(SettingsCategory.Look to look, SettingsCategory.Updates to updates)
+    val export by graph.prefs.export.collectAsState(ExportSettings())
+    val exportLine = stringResource(
+        if (export.look.keepHdr) R.string.settings_export_summary_hdr else R.string.settings_export_summary, export.quality,
+    )
+    return mapOf(SettingsCategory.Export to exportLine, SettingsCategory.Look to look, SettingsCategory.Updates to updates)
 }
 
 /** The Settings tab: the categories with their line. A tap opens the page; what is on it lives in `ui/settings`. */
@@ -88,6 +96,7 @@ fun SettingsScreen(onOpen: (SettingsPage) -> Unit, contentPadding: PaddingValues
 @Composable
 fun SettingsPageScreen(page: SettingsPage, onOpen: (SettingsPage) -> Unit, onBack: () -> Unit, contentPadding: PaddingValues) {
     when (page) {
+        SettingsPage.Export -> ExportPage(onBack, contentPadding)
         SettingsPage.Look -> LookPage(onBack, contentPadding)
         SettingsPage.Updates -> UpdatesScreen(onBack, contentPadding)
     }

@@ -64,6 +64,16 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   naar `maven-central.storage-download.googleapis.com/maven2/` (Google's kopie). Dat bestand staat niet in de repo: opnieuw maken
   in een nieuwe container.
 - De emulator laat geen HDR zien. HDR wordt in code bewezen (tests en de HDR ✓-controle); de visuele controle doet Mark op de telefoon.
+- Robolectric schrijft geen gain map (`Bitmap.compress` laat hem weg), dus alles met gain maps test je op de emulator
+  (`androidTest`, o.a. `BorderExportTest`). Unit-tests alleen voor rekenwerk en bytes (`GainmapMath`, `BorderLayout`, `JpegEdit`).
+
+## HDR-pijplijn (vastgelegd na controle in de bronnen)
+
+- Neutrale gain map-waarde per kanaal: `G = pow(t, 1/gamma)` met `t = -ln(ratioMin) / (ln(ratioMax) - ln(ratioMin))`.
+  Android's `Gainmap.gamma` is de decode-exponent (Skia `SkXmp.cpp` zet `1/gamma` uit de XMP om). `GainmapMath.neutralByte`
+  kiest de byte die het dichtst bij boost 1,0 uitkomt.
+- Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
+  `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
 
 ## Signing en updates
 
@@ -94,4 +104,5 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 
 ## Stand
 
-- 2026-12-18: mijlpaal 1 gebouwd.
+- 2026-12-18: mijlpaal 1 gebouwd. Mijlpaal 2 (rand om één foto, HDR-controle, Exif, Exporteren in Instellingen) gebouwd;
+  release wacht op de signing-secrets (zet Mark zelf).

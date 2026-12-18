@@ -14,7 +14,7 @@
     <string name="photos_clear">Opnieuw</string>
     <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
     <string name="photos_info_sdr">%1$d × %2$d, %3$s, geen HDR</string>
-    <string name="photos_next_note">Randen en exporteren voor Instagram komen in de volgende versie.</string>
+    <string name="photos_next_note">Meerdere foto\'s tegelijk, meer formaten en delen komen in de volgende versie.</string>
     <plurals name="photos_unreadable">
         <item quantity="one">%1$d foto was niet te lezen en is weggelaten.</item>
         <item quantity="other">%1$d foto\'s waren niet te lezen en zijn weggelaten.</item>
@@ -46,9 +46,42 @@
     <string name="language_system">Telefoon</string>
 
     <!-- Gedeelde onderdelen -->
+    <string name="generic_copy">Kopiëren</string>
     <string name="generic_ok">OK</string>
     <string name="help_title">Help</string>
     <string name="swipe_delete">Verwijder</string>
     <string name="swipe_pin">Vastpinnen</string>
     <string name="swipe_unpin">Losmaken</string>
+
+    <string name="border_title">Rand</string>
+    <string name="border_width">Breedte</string>
+    <string name="border_width_value">%1$d%%</string>
+    <string name="border_colour">Kleur</string>
+    <string name="colour_white">Wit</string>
+    <string name="colour_black">Zwart</string>
+    <string name="export_size">Formaat</string>
+    <string name="size_instagram">Instagram</string>
+    <string name="size_full">Volledig</string>
+    <string name="export_save">Opslaan</string>
+    <string name="export_saved">Bewaard in Pictures/Bordeaux</string>
+    <string name="export_open">Openen</string>
+    <string name="export_hdr_ok">Gain map behouden, rand neutraal. Blijft HDR op Instagram.</string>
+    <string name="export_hdr_ok_short">Gain map behouden. Blijft HDR op Instagram.</string>
+    <string name="export_sdr_source">Deze foto heeft geen gain map, dus het is een gewone JPEG.</string>
+    <string name="export_sdr_chosen">Bewaard zonder HDR: HDR behouden staat uit in Instellingen.</string>
+    <string name="export_problem_lost">De gain map is niet meegekomen: dit bestand is SDR.</string>
+    <string name="export_problem_metadata">De instellingen van de gain map zijn veranderd: HDR kan er anders uitzien.</string>
+    <string name="export_problem_border">De gain map van de rand klopt niet: hij kan gloeien of grijs ogen op een HDR-scherm.</string>
+    <string name="export_problem_size">Het formaat is anders uitgekomen dan bedoeld.</string>
+    <string name="export_failed">Opslaan lukte niet</string>
+    <string name="settings_export">Exporteren</string>
+    <string name="settings_export_summary">Kwaliteit %1$d</string>
+    <string name="settings_export_summary_hdr">HDR, kwaliteit %1$d</string>
+    <string name="settings_keep_hdr">HDR behouden</string>
+    <string name="settings_keep_hdr_sub">Schrijf de gain map mee, zodat de foto HDR blijft op Instagram</string>
+    <string name="settings_bright_border">Felle rand</string>
+    <string name="settings_bright_border_sub">De rand licht op op HDR-schermen, zo fel als het felste deel van de foto</string>
+    <string name="settings_remove_location">Locatie weghalen</string>
+    <string name="settings_remove_location_sub">Datum en camera blijven in het bestand</string>
+    <string name="settings_quality">JPEG-kwaliteit</string>
 </resources>

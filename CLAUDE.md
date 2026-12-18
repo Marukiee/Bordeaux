@@ -74,6 +74,9 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   kiest de byte die het dichtst bij boost 1,0 uitkomt.
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
+- Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). De Photo Picker haalt de
+  GPS-gegevens er meestal al uit; sinds de Mainline-update van augustus 2026 kan een app de gebruiker in de picker laten
+  kiezen om ze mee te geven. Nog niet ingebouwd: eerst de officiële Photo Picker-documentatie lezen.
 
 ## Signing en updates
 

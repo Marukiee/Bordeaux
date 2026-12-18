@@ -7,9 +7,10 @@ import androidx.exifinterface.media.ExifInterface
 import java.io.File
 
 /**
- * The Exif for an exported photo: when and with what it was taken, never more than that. Date, camera, lens and exposure
- * come along; the location only when asked. The orientation is "normal", because the decoder already turned the pixels
- * upright, and the size is the new one. Thumbnails and the maker note stay behind: they describe the original file.
+ * The Exif for an exported photo: when, where and with what it was taken, never more than that. Date, camera, lens and
+ * exposure come along, the location unless "Remove location" is on. The orientation is "normal", because the decoder
+ * already turned the pixels upright, and the size is the new one. Thumbnails and the maker note stay behind: they
+ * describe the original file.
  *
  * ExifInterface writes into a tiny stand-in JPEG and the finished segment is taken from there, so it never rewrites
  * the Ultra HDR file itself (which it does not know how to keep whole).

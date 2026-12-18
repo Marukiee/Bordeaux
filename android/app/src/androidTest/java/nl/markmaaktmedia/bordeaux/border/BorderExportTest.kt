@@ -134,7 +134,7 @@ class BorderExportTest {
 
     @Test fun exifKeepsDateAndCameraAndDropsLocation() {
         val src = withExif(hdrSource("exif-src.jpg"), orientation = ExifInterface.ORIENTATION_NORMAL)
-        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(keepLocation = false))
         assertTrue("Exif written", out.exif)
         assertTrue("gain map survives the Exif: ${out.verification.problems}", out.verification.hdrOk)
         val exif = ExifInterface(out.bytes.inputStream())
@@ -144,9 +144,9 @@ class BorderExportTest {
         assertEquals(out.placement.width, exif.getAttributeInt(ExifInterface.TAG_PIXEL_X_DIMENSION, 0))
         assertNull("location stripped", exif.latLong)
 
-        val kept = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(keepLocation = true))
+        val kept = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings())
         val loc = ExifInterface(kept.bytes.inputStream()).latLong
-        assertNotNull("location kept when asked", loc)
+        assertNotNull("location kept by default", loc)
         assertEquals(44.84, loc!![0], 0.001)
     }
 

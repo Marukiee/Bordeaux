@@ -18,7 +18,8 @@ data class ExportSettings(
     val look: BorderLook = BorderLook(),
     val size: ExportSize = ExportSize.Instagram,
     val quality: Int = 95,
-    val keepLocation: Boolean = false,
+    /** On by default. The Photo Picker often hands over the photo without a location anyway. */
+    val keepLocation: Boolean = true,
 )
 
 /** One finished JPEG, checked, not yet saved. */

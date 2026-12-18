@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Bordeaux</string>
+
+    <!-- Navigation -->
+    <string name="nav_photos">Photos</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Photos -->
+    <string name="photos_subtitle">White borders that keep your HDR</string>
+    <string name="photos_empty_title">Choose photos</string>
+    <string name="photos_empty_body">One photo or up to %1$d at once. Ultra HDR photos keep their HDR.</string>
+    <string name="photos_pick">Choose photos</string>
+    <string name="photos_add">Add photos</string>
+    <string name="photos_remove">Remove</string>
+    <string name="photos_clear">Start over</string>
+    <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
+    <string name="photos_info_sdr">%1$d × %2$d, %3$s, no HDR</string>
+    <string name="photos_next_note">Borders and Instagram export come in the next version.</string>
+    <plurals name="photos_unreadable">
+        <item quantity="one">%1$d photo could not be read and was left out.</item>
+        <item quantity="other">%1$d photos could not be read and were left out.</item>
+    </plurals>
+    <string name="badge_hdr" translatable="false">HDR</string>
+
+    <!-- Settings, as in Keeper -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_look">Look and language</string>
+    <string name="settings_updates">Updates</string>
+    <string name="settings_updates_summary">Version %1$s</string>
+    <string name="settings_updates_summary_available">Version %1$s, update available</string>
+    <string name="settings_version">Installed version</string>
+    <string name="settings_auto_update">Check for updates automatically</string>
+    <string name="settings_auto_update_sub">When you open the app, at most every six hours</string>
+    <string name="settings_check_update">Check now</string>
+    <string name="settings_checking">Checking</string>
+    <string name="settings_up_to_date">You are up to date</string>
+    <string name="update_needs_permission">Allow installing from Bordeaux and come back</string>
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_mode">Light or dark</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_black">Pure black</string>
+    <string name="appearance_black_sub">For OLED screens, saves a little battery.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_sub">Accent colour and palette style</string>
+    <string name="appearance_accent">Accent</string>
+    <string name="appearance_style">Palette style</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">Phone</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_dutch" translatable="false">Nederlands</string>
+
+    <!-- Shared components -->
+    <string name="generic_ok">OK</string>
+    <string name="help_title">Help</string>
+    <string name="swipe_delete">Delete</string>
+    <string name="swipe_pin">Pin</string>
+    <string name="swipe_unpin">Unpin</string>
+</resources>

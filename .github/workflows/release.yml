@@ -1,0 +1,184 @@
+name: Release
+
+# Push a tag like v0.1.0 and this builds, signs and publishes the APK.
+# Run by hand from the Actions tab to try the build without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to build, for example v0.1.0 (ignored when run from a tag)
+        type: string
+      publish:
+        description: Create the GitHub Release, not only build the file
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      publish: ${{ steps.v.outputs.publish }}
+    env:
+      # Public fingerprint of the release key (see CLAUDE.md). Publishing an APK
+      # signed by anything else would strand every installed copy.
+      EXPECTED_SHA256: b1ba55d0c4783840ab6fd883145a6c72877afcb27f12e979f06a867fcbcd4f6a
+    steps:
+      - id: v
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then tag="$REF_NAME"; else tag="$INPUT_TAG"; fi
+          re='^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$'
+          [[ "$tag" =~ $re ]] || { echo "::error::'$tag' is not a version tag like v1.2.3"; exit 1; }
+          major=$((10#${BASH_REMATCH[1]})); minor=$((10#${BASH_REMATCH[2]})); patch=$((10#${BASH_REMATCH[3]}))
+          # Android needs a versionCode that only ever goes up. Two digits each for
+          # minor and patch keeps that true, so anything above 99 would break it.
+          if [ "$minor" -gt 99 ] || [ "$patch" -gt 99 ]; then
+            echo "::error::minor and patch must stay below 100 for the versionCode scheme"; exit 1
+          fi
+          publish=false
+          # A push is always a version tag (see "on"). By hand, only the box decides, also when run from a tag.
+          if [ "$EVENT_NAME" = push ] || [ "$INPUT_PUBLISH" = true ]; then publish=true; fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "code=$((major * 10000 + minor * 100 + patch))"
+            echo "prerelease=$([[ "$tag" == *-* ]] && echo true || echo false)"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --sdk_root="$ANDROID_HOME" --install "platforms;android-36" "build-tools;36.0.0" >/dev/null
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle.kts') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Write the keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::ANDROID_KEYSTORE_B64 is not set"; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::ANDROID_KEYSTORE_PASSWORD is not set"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > android/keystore.jks
+          # storeFile is relative to the android folder, see app/build.gradle.kts. A PKCS12
+          # keystore has one password, so alias and key password are optional secrets.
+          {
+            echo "storeFile=keystore.jks"
+            echo "storePassword=$(printf '%s' "$STORE_PASSWORD" | tr -d '[:space:]')"
+            echo "keyAlias=${KEY_ALIAS:-bordeaux}"
+            echo "keyPassword=$(printf '%s' "${KEY_PASSWORD:-$STORE_PASSWORD}" | tr -d '[:space:]')"
+          } > android/keystore.properties
+
+      - name: Build the signed APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PversionName="${{ steps.v.outputs.version }}" -PversionCode="${{ steps.v.outputs.code }}"
+
+      # Gradle falls back to the debug key when the keystore is missing, and the
+      # build still succeeds. This makes that a failure instead of a bad release.
+      - name: Check the signing key
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q "SHA-256 digest: $EXPECTED_SHA256" certs.txt \
+            || { echo "::error::the APK is not signed with the Bordeaux release key"; exit 1; }
+
+      - name: Name the files
+        run: |
+          set -euo pipefail
+          mkdir dist
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          cp "$apk" "dist/Bordeaux-v${{ steps.v.outputs.version }}.apk"
+          cp "$apk" dist/Bordeaux.apk
+          (cd dist && sha256sum Bordeaux.apk > Bordeaux.apk.sha256)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: GitHub Release
+    needs: android
+    if: ${{ needs.android.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: dist
+
+      # The app shows this text under the update. It is .github/release-notes/<tag>.md when that file exists, else the commit subjects since the previous tag.
+      - name: Release notes
+        env:
+          TAG: ${{ needs.android.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -f ".github/release-notes/$TAG.md" ]; then
+            # Written by hand for this release (English first, the app shows that part).
+            cp ".github/release-notes/$TAG.md" notes.md
+          else
+            prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)
+            git log --no-merges --pretty='- %s' ${prev:+"$prev..HEAD"} > notes.md
+          fi
+          cat notes.md
+
+      # The app looks for these names in releases/latest: Bordeaux.apk and Bordeaux.apk.sha256.
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ needs.android.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
+          make_latest: ${{ needs.android.outputs.prerelease != 'true' }}
+          prerelease: ${{ needs.android.outputs.prerelease == 'true' }}
+          fail_on_unmatched_files: true
+          files: dist/*

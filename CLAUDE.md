@@ -1,0 +1,82 @@
+# Bordeaux, working notes
+
+Vaste afspraken voor dit project. Lees dit voordat je iets aanpast.
+
+## Wat dit is
+
+Android-app voor Mark's Oppo Find X9 Ultra (Android 16, ColorOS 16). Zet een (witte) rand om Ultra HDR-foto's, los of in een batch,
+en knipt panorama's in gelijke slides voor een Instagram-carrousel, **zonder de gain map kwijt te raken**. Werktitel was "Rand";
+Mark koos Bordeaux (2026-12-18).
+
+Buiten scope: cloud, login, advertenties, AI-functies, iOS, video, Play Store. Het enige netwerkverkeer is de update-check en download
+van GitHub Releases.
+
+## Schrijfstijl (zelfde als Tandem, Keeper en MarkMaaktAI)
+
+- **Nooit em-dashes** (`—`), ook geen en-dash als koppelteken. Overal: code, comments, commits, README, UI-teksten, chat.
+- Geen AI-riedels. Kort houden. Comments leggen uit **waarom**, niet wat.
+- UI in het Engels (`values`) en Nederlands (`values-nl`), elke nieuwe string in beide. De app **volgt de taal van de telefoon**
+  (anders dan Keeper, dat standaard Engels is); in Instellingen en in Android's app-taalkeuze is een andere te kiezen (`AppLanguage`).
+
+## Designtaal
+
+Overgenomen uit Keeper (branch `claude/nachtreview-2026-12-17`, de nieuwste stand op 2026-12-18), die het weer uit Tandem en
+MarkMaaktAI heeft. De regels staan in `MarkMaaktAI/CLAUDE.md` ("Designtaal", "Design en animatie"); Mark heeft ze bevestigd.
+
+- Google Sans Flex (`res/font/gflex_variable.ttf`) met ROND 100, nooit het systeemlettertype.
+- Iconen: Material Symbols Rounded als vector drawables (`sym_*.xml`) via `BordeauxIcons`, nooit `Icons.Rounded`. Nieuwe icoon:
+  `google/material-design-icons`, pad `symbols/android/<naam>/materialsymbolsrounded/`.
+- Gegroepeerde slabs (24 dp buiten, 4 dp binnen, 2 dp ertussen), geen scheidingslijnen. Accentkleur en paletstijl zijn instellingen.
+- Alles beweegt via `BordeauxMotion` (springs voor positie en grootte, tweens voor kleur en opacity). `bouncyClickable` (0.96) overal.
+- Laden is `PillSpinner`, nooit `CircularProgressIndicator`. Fouten in `BordeauxDialog`, nooit Material's AlertDialog.
+- Eén bewegende pill in navigatie en keuzes (`PillNavigationBar`, `SegmentedPillRow`). Knoppen in een rij in dezelfde 44 dp-box.
+- Icoon: zelfde opbouw als Keeper (verloop, schuine kaart erachter, zachte schaduw); motief een foto met dikke witte rand op wijnrood.
+
+## Techniek
+
+- Package `nl.markmaaktmedia.bordeaux` (debug: `….debug`), minSdk 34 (Gainmap), compileSdk 36. Geen native code, dus geen ABI-filter:
+  dezelfde debug-APK draait op de x86_64-emulator in CI en op de telefoon.
+- Kotlin, Compose, Material 3, één activity. Versies uit de catalogus van Keeper (AGP 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01).
+- `android/markupdate/` is de **gedeelde updater van al Marks apps**, een kopie uit Keeper (`BRON` noemt de commit). **Nooit hier
+  aanpassen**: wijzigen in Keeper en syncen (zie `markupdate/README.md`).
+- Foto's via de Photo Picker (geen opslagrechten), uitvoer via MediaStore naar `Pictures/Bordeaux`.
+
+## Waar deze sessies draaien
+
+Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen emulator). Mark stuurt vanaf zijn telefoon.
+- Bouwen en unit-tests hier: Android SDK in `/home/user/android-sdk` (de omgeving "Bordeaux" staat `dl.google.com` toe).
+- Emulator-tests draaien in GitHub Actions (`ci.yml`, job "Emulator tests", API 35 x86_64). Een mislukte test staat als annotatie
+  op de run (`.github/scripts/junit-annotations.py`). Volgen met `gh api repos/Marukiee/Bordeaux/actions/runs`.
+- De proxy van de container staat de GitHub-API voor Actions-secrets niet toe: geheimen zet Mark zelf in de webinterface.
+- De emulator laat geen HDR zien. HDR wordt in code bewezen (tests en de HDR ✓-controle); de visuele controle doet Mark op de telefoon.
+
+## Signing en updates
+
+Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is ondertekend.
+- Release-sleutel `bordeaux-release.jks`, alias `bordeaux`, PKCS12, RSA 4096, 100 jaar. Gemaakt op 2026-12-18 met
+  `scripts/android-keystore.sh` in de cloud-container; Mark kreeg de `.jks` en het wachtwoord als bestand en bewaart de back-up.
+  **Die sleutel nooit kwijtraken.**
+- GitHub-secrets: `ANDROID_KEYSTORE_B64` en `ANDROID_KEYSTORE_PASSWORD` (alias en sleutelwachtwoord vallen terug op `bordeaux` en
+  het storewachtwoord). Op de Mac kan `scripts/setup-secrets.sh` ze opnieuw zetten.
+- SHA-256 van het certificaat (ook in `release.yml`, de workflow controleert erop):
+  `B1:BA:55:D0:C4:78:38:40:AB:6F:D8:83:14:5A:6C:72:87:7A:FC:B2:7F:12:E9:79:F0:6A:86:7F:CB:CD:4F:6A`
+- Repo is **publiek**, anders geeft de GitHub-API 404 en werkt de update-check niet zonder token.
+
+## Releasen
+
+- Alles groen, dan pas taggen (`vX.Y.Z`). Versie komt uit de tag; versionCode = major×10000 + minor×100 + patch.
+- Releasetekst: `.github/release-notes/<tag>.md` (Engels eerst, dan Nederlands; de updatekaart toont twee korte regels).
+- Na het pushen van een tag: run afwachten en controleren dat de release met `Bordeaux.apk` en `.sha256` er echt staat.
+- **Nooit `git add -A` met half af werk.** Voor elke commit `git status` bekijken; nooit sleutels, `local.properties` of `samples/`.
+
+## Mijlpalen
+
+1. Repo, project, signing, release-workflow, updater; fotokiezer en voorbeeld met HDR-badge. Release v0.1.0.
+2. HDR-randpijplijn voor één foto, met controle en tests.
+3. Batch, formaten, Instagram-preset, delen.
+4. Panorama naar carrousel met pager-voorbeeld.
+5. Afwerking, instellingen, uploadtips, testkit.
+
+## Stand
+
+- 2026-12-18: mijlpaal 1 gebouwd.

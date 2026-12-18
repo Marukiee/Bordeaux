@@ -1,0 +1,22 @@
+.DS_Store
+.idea/
+*.iml
+.kotlin/
+
+# Android
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/markupdate/*/build/
+android/keystore.properties
+android/keystore.jks
+
+# Signing keys never go in the repo (see CLAUDE.md, "Sleutels").
+*.jks
+*.keystore
+*.p12
+*.password
+
+# Mark's own photos for testing: never in this public repo.
+samples/

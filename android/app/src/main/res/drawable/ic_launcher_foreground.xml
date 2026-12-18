@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Een foto met een dikke witte rand, opgebouwd zoals het Keeper- en Tandem-icoon: zachte schaduw, een kaart erachter, lichte verlopen. -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-9">
+        <group android:translateY="1.6">
+            <path android:fillColor="#000000" android:fillAlpha="0.18" android:pathData="M41,29h26a7,7 0 0 1 7,7v36a7,7 0 0 1 -7,7h-26a7,7 0 0 1 -7,-7v-36a7,7 0 0 1 7,-7z" />
+        </group>
+        <path android:fillColor="#FFFFD3DE" android:pathData="M41,29h26a7,7 0 0 1 7,7v36a7,7 0 0 1 -7,7h-26a7,7 0 0 1 -7,-7v-36a7,7 0 0 1 7,-7z" />
+    </group>
+    <group android:translateY="1.6">
+        <path android:fillColor="#000000" android:fillAlpha="0.22" android:pathData="M41,29h26a7,7 0 0 1 7,7v36a7,7 0 0 1 -7,7h-26a7,7 0 0 1 -7,-7v-36a7,7 0 0 1 7,-7z" />
+    </group>
+    <!-- De rand: de kaart zelf, wit. -->
+    <path android:pathData="M41,29h26a7,7 0 0 1 7,7v36a7,7 0 0 1 -7,7h-26a7,7 0 0 1 -7,-7v-36a7,7 0 0 1 7,-7z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="79" android:endX="54" android:endY="29" android:type="linear">
+                <item android:offset="0" android:color="#FFFFEEF2" />
+                <item android:offset="1" android:color="#FFFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- De foto in de rand: een felle lucht (HDR), de zon en een heuvel in bordeauxrood. -->
+    <path android:pathData="M42.5,35h23a2.5,2.5 0 0 1 2.5,2.5v31a2.5,2.5 0 0 1 -2.5,2.5h-23a2.5,2.5 0 0 1 -2.5,-2.5v-31a2.5,2.5 0 0 1 2.5,-2.5z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="54" android:startY="35" android:endX="54" android:endY="71" android:type="linear">
+                <item android:offset="0" android:color="#FFFFC46B" />
+                <item android:offset="0.6" android:color="#FFFF7A6B" />
+                <item android:offset="1" android:color="#FFE0457B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFF8E6" android:pathData="M54,50m-6,0a6,6 0 1 1 12,0a6,6 0 1 1 -12,0" />
+    <path android:fillColor="#FF7A1836" android:pathData="M40,62c6,-5 11,-6 16,-3c4,2 8,1 12,-2v11.5a2.5,2.5 0 0 1 -2.5,2.5h-23a2.5,2.5 0 0 1 -2.5,-2.5z" />
+</vector>

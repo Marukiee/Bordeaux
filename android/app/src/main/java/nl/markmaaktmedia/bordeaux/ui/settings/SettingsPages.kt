@@ -1,0 +1,88 @@
+package nl.markmaaktmedia.bordeaux.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import nl.markmaaktmedia.bordeaux.AppLanguage
+import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.graph
+import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
+import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
+import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
+import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
+import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
+import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
+import nl.markmaaktmedia.bordeaux.ui.components.SwitchRow
+import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
+import nl.markmaaktmedia.bordeaux.ui.theme.LocalAppearance
+import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
+
+/** One page under Settings. [Appearance] belongs to [Look] and goes back there. */
+enum class SettingsPage { Look, Appearance, Updates }
+
+/** The frame of every settings page: back button and title, the groups below. Scrolls as one column, with room for the navigation bar. */
+@Composable
+internal fun SettingsPageFrame(title: String, onBack: () -> Unit, contentPadding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ScreenHeader(title, onBack = onBack)
+        content()
+    }
+}
+
+/** Light, dark and pure black change most often, so they are here and not a page further. */
+@Composable
+internal fun LookPage(onBack: () -> Unit, onOpen: (SettingsPage) -> Unit, contentPadding: PaddingValues) {
+    val context = LocalContext.current
+    val prefs = context.graph.prefs
+    val scope = rememberCoroutineScope()
+    val appearance = LocalAppearance.current
+
+    SettingsPageFrame(stringResource(R.string.settings_look), onBack, contentPadding) {
+        SectionHeader(stringResource(R.string.appearance_theme))
+        SettingsGroup {
+            ContentRow(0, 2, BordeauxIcons.DarkMode, stringResource(R.string.appearance_mode)) {
+                val names = mapOf(
+                    ThemeMode.SYSTEM to stringResource(R.string.appearance_system),
+                    ThemeMode.LIGHT to stringResource(R.string.appearance_light),
+                    ThemeMode.DARK to stringResource(R.string.appearance_dark),
+                )
+                SegmentedPillRow(ThemeMode.entries, appearance.mode, { names.getValue(it) }, { scope.launch { prefs.setThemeMode(it) } }, equalWidth = true)
+            }
+            SwitchRow(
+                1, 2, BordeauxIcons.DarkMode, stringResource(R.string.appearance_black), stringResource(R.string.appearance_black_sub),
+                appearance.pureBlack, { scope.launch { prefs.setPureBlack(it) } },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup {
+            ActionRow(0, 2, BordeauxIcons.Palette, stringResource(R.string.settings_appearance), stringResource(R.string.settings_appearance_sub), { onOpen(SettingsPage.Appearance) })
+            ContentRow(1, 2, BordeauxIcons.Language, stringResource(R.string.settings_language)) {
+                // Changing it restarts the activity, so the current choice always comes from the live configuration.
+                val current = AppLanguage.chosen(context)
+                val names = mapOf(
+                    "" to stringResource(R.string.language_system),
+                    "en" to stringResource(R.string.language_english),
+                    "nl" to stringResource(R.string.language_dutch),
+                )
+                SegmentedPillRow(listOf("", "en", "nl"), current.takeIf { it in names } ?: "", { names.getValue(it) }, { AppLanguage.set(context, it) }, equalWidth = true)
+            }
+        }
+    }
+}

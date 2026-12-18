@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigatie -->
+    <string name="nav_photos">Foto\'s</string>
+    <string name="nav_settings">Instellingen</string>
+
+    <!-- Foto's -->
+    <string name="photos_subtitle">Witte randen die je HDR houden</string>
+    <string name="photos_empty_title">Kies foto\'s</string>
+    <string name="photos_empty_body">Eén foto of tot %1$d tegelijk. Ultra HDR-foto\'s houden hun HDR.</string>
+    <string name="photos_pick">Kies foto\'s</string>
+    <string name="photos_add">Foto\'s toevoegen</string>
+    <string name="photos_remove">Weghalen</string>
+    <string name="photos_clear">Opnieuw</string>
+    <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
+    <string name="photos_info_sdr">%1$d × %2$d, %3$s, geen HDR</string>
+    <string name="photos_next_note">Randen en exporteren voor Instagram komen in de volgende versie.</string>
+    <plurals name="photos_unreadable">
+        <item quantity="one">%1$d foto was niet te lezen en is weggelaten.</item>
+        <item quantity="other">%1$d foto\'s waren niet te lezen en zijn weggelaten.</item>
+    </plurals>
+
+    <!-- Instellingen, zoals in Keeper -->
+    <string name="settings_title">Instellingen</string>
+    <string name="settings_back">Terug</string>
+    <string name="settings_look">Uiterlijk en taal</string>
+    <string name="settings_updates">Updates</string>
+    <string name="settings_updates_summary">Versie %1$s</string>
+    <string name="settings_updates_summary_available">Versie %1$s, update beschikbaar</string>
+    <string name="settings_version">Geïnstalleerde versie</string>
+    <string name="settings_auto_update">Automatisch op updates controleren</string>
+    <string name="settings_auto_update_sub">Als je de app opent, hooguit elke zes uur</string>
+    <string name="settings_check_update">Nu controleren</string>
+    <string name="settings_checking">Controleren</string>
+    <string name="settings_up_to_date">Je bent bijgewerkt</string>
+    <string name="update_needs_permission">Sta installeren vanuit Bordeaux toe en kom terug</string>
+    <string name="appearance_theme">Thema</string>
+    <string name="appearance_mode">Licht of donker</string>
+    <string name="appearance_system">Systeem</string>
+    <string name="appearance_light">Licht</string>
+    <string name="appearance_dark">Donker</string>
+    <string name="appearance_black">Puur zwart</string>
+    <string name="appearance_black_sub">Voor OLED-schermen, spaart een beetje batterij.</string>
+    <string name="settings_appearance">Uiterlijk</string>
+    <string name="settings_appearance_sub">Accentkleur en paletstijl</string>
+    <string name="appearance_accent">Accent</string>
+    <string name="appearance_style">Paletstijl</string>
+    <string name="settings_language">Taal</string>
+    <string name="language_system">Telefoon</string>
+
+    <!-- Gedeelde onderdelen -->
+    <string name="generic_ok">OK</string>
+    <string name="help_title">Help</string>
+    <string name="swipe_delete">Verwijder</string>
+    <string name="swipe_pin">Vastpinnen</string>
+    <string name="swipe_unpin">Losmaken</string>
+</resources>

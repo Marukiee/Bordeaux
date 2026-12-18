@@ -311,7 +311,7 @@ fun EmptyState(
                 )
             }
         } else {
-            PillMark(size = 54.dp)
+            FrameMark()
         }
         Spacer(Modifier.height(20.dp))
         Text(

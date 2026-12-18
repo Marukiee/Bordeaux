@@ -1,0 +1,101 @@
+package nl.markmaaktmedia.bordeaux.screenshots
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import nl.markmaaktmedia.bordeaux.PhotosState
+import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
+import nl.markmaaktmedia.bordeaux.ui.PhotosScreen
+import nl.markmaaktmedia.bordeaux.ui.SettingsScreen
+import nl.markmaaktmedia.bordeaux.ui.components.PillNavItem
+import nl.markmaaktmedia.bordeaux.ui.components.PillNavigationBar
+import nl.markmaaktmedia.bordeaux.ui.theme.Appearance
+import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
+import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxTheme
+import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The main screens as PNGs, for checking the look without a phone and for the README. Run with -Pscreenshots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = RobolectricDeviceQualifiers.Pixel7)
+class ScreensScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
+
+    @Test fun photosEmptyLight() = shot("photos-empty-light", ThemeMode.LIGHT, 0) { PhotosScreen(PhotosState(), {}, {}, {}, {}, padding) }
+    @Test fun photosEmptyDark() = shot("photos-empty-dark", ThemeMode.DARK, 0) { PhotosScreen(PhotosState(), {}, {}, {}, {}, padding) }
+    @Test fun photosLight() = shot("photos", ThemeMode.LIGHT, 0) { PhotosScreen(picked(), {}, {}, {}, {}, padding) }
+    @Test fun photosDark() = shot("photos-dark", ThemeMode.DARK, 0) { PhotosScreen(picked(), {}, {}, {}, {}, padding) }
+    @Test fun settingsLight() = shot("settings", ThemeMode.LIGHT, 1) { SettingsScreen({}, padding) }
+    @Test fun settingsDark() = shot("settings-dark", ThemeMode.DARK, 1) { SettingsScreen({}, padding) }
+
+    private fun shot(name: String, mode: ThemeMode, tab: Int, screen: @Composable () -> Unit) {
+        compose.setContent {
+            BordeauxTheme(Appearance(mode = mode)) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.padding(top = 32.dp)) { screen() }
+                    PillNavigationBar(
+                        items = listOf(
+                            PillNavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
+                            PillNavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
+                        ),
+                        selectedIndex = tab,
+                        onSelect = {},
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 24.dp),
+                    )
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    /** Three made-up photos: a wide HDR one (selected), a tall SDR one and a square HDR one. */
+    private fun picked() = PhotosState(
+        photos = listOf(
+            PickedPhoto(Uri.parse("content://test/1"), 4096, 3072, "image/jpeg", true, picture(480, 360, Color.rgb(36, 64, 140), Color.rgb(250, 160, 80))),
+            PickedPhoto(Uri.parse("content://test/2"), 3072, 4096, "image/jpeg", false, picture(360, 480, Color.rgb(30, 90, 60), Color.rgb(200, 220, 140))),
+            PickedPhoto(Uri.parse("content://test/3"), 3000, 3000, "image/heic", true, picture(400, 400, Color.rgb(120, 20, 50), Color.rgb(255, 200, 170))),
+        ),
+        selected = 0,
+    )
+
+    private fun picture(w: Int, h: Int, from: Int, to: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint().apply { shader = LinearGradient(0f, 0f, 0f, h.toFloat(), from, to, Shader.TileMode.CLAMP) }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        paint.color = Color.rgb(255, 244, 214)
+        canvas.drawCircle(w * 0.62f, h * 0.55f, minOf(w, h) / 8f, paint)
+        paint.color = Color.rgb(40, 20, 30)
+        canvas.drawRect(0f, h * 0.78f, w.toFloat(), h.toFloat(), paint)
+        return bitmap
+    }
+}

@@ -48,6 +48,14 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
 - Emulator-tests draaien in GitHub Actions (`ci.yml`, job "Emulator tests", API 35 x86_64). Een mislukte test staat als annotatie
   op de run (`.github/scripts/junit-annotations.py`). Volgen met `gh api repos/Marukiee/Bordeaux/actions/runs`.
 - De proxy van de container staat de GitHub-API voor Actions-secrets niet toe: geheimen zet Mark zelf in de webinterface.
+- Een push vanuit de container start geen workflow. CI met de hand starten:
+  `gh api -X POST repos/Marukiee/Bordeaux/actions/workflows/ci.yml/dispatches -f ref=<branch>`; een release met
+  `.../release.yml/dispatches -f ref=<branch> -f inputs[tag]=vX.Y.Z -f inputs[publish]=true`.
+- Schermafbeeldingen zonder emulator: `./gradlew :app:testDebugUnitTest -Pscreenshots` (Robolectric + Roborazzi), PNG's in
+  `app/build/outputs/roborazzi/`. Zonder die vlag slaan de gewone tests ze over. Robolectric haalt grote jars van Maven Central, dat
+  doorverwijst naar een mirror die de proxy weigert; in de container zet `~/.gradle/init.d/central-mirror.gradle` mavenCentral om
+  naar `maven-central.storage-download.googleapis.com/maven2/` (Google's kopie). Dat bestand staat niet in de repo: opnieuw maken
+  in een nieuwe container.
 - De emulator laat geen HDR zien. HDR wordt in code bewezen (tests en de HDR ✓-controle); de visuele controle doet Mark op de telefoon.
 
 ## Signing en updates

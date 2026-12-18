@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -52,7 +53,7 @@ import nl.markmaaktmedia.bordeaux.PhotosState
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
-import nl.markmaaktmedia.bordeaux.ui.components.PillMark
+import nl.markmaaktmedia.bordeaux.ui.components.FrameMark
 import nl.markmaaktmedia.bordeaux.ui.components.PillSpinner
 import nl.markmaaktmedia.bordeaux.ui.components.PrimaryPillButton
 import nl.markmaaktmedia.bordeaux.ui.components.SecondaryPillButton
@@ -64,6 +65,8 @@ import nl.markmaaktmedia.markupdate.ui.UpdateCard
 
 private val PreviewShape = RoundedCornerShape(24.dp)
 private val TileShape = RoundedCornerShape(16.dp)
+private const val MIN_PREVIEW_RATIO = 0.8f
+private const val MAX_PREVIEW_RATIO = 1.9f
 
 /** Step one of the flow: choose photos, see which carry HDR. */
 @Composable
@@ -112,7 +115,7 @@ private fun EmptyPick(onPick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PillMark(size = 54.dp)
+        FrameMark(Modifier.padding(top = 4.dp, bottom = 4.dp))
         Text(stringResource(R.string.photos_empty_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
             stringResource(R.string.photos_empty_body, MainViewModel.MAX_PHOTOS),
@@ -132,9 +135,12 @@ private fun Preview(photo: PickedPhoto?) {
         value = null
         if (photo != null) value = withContext(Dispatchers.IO) { PhotoProbe.preview(resolver, photo.uri) }
     }
+    // The frame takes the photo's own shape, within limits so a panorama or a tall shot does not take over the screen.
+    val target = if (photo == null) 1f else (photo.width.toFloat() / photo.height).coerceIn(MIN_PREVIEW_RATIO, MAX_PREVIEW_RATIO)
+    val ratio by animateFloatAsState(target, BordeauxMotion.spatial(), label = "ratio")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(PreviewShape).background(MaterialTheme.colorScheme.surfaceContainer),
+            Modifier.fillMaxWidth().aspectRatio(ratio).clip(PreviewShape).background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             val shown = large ?: photo?.thumb
@@ -143,10 +149,10 @@ private fun Preview(photo: PickedPhoto?) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PillSpinner() }
                 } else {
                     val image = remember(bitmap) { bitmap.asImageBitmap() }
-                    Image(image, null, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
+                    Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 }
             }
-            if (photo?.hdr == true) HdrBadge(Modifier.align(Alignment.TopStart).padding(16.dp), large = true)
+            if (photo?.hdr == true) HdrBadge(Modifier.align(Alignment.TopStart).padding(14.dp), large = true)
         }
         if (photo != null) Text(
             stringResource(

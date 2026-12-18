@@ -92,7 +92,11 @@ android {
         }
     }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Robolectric renders the screens for the screenshots (see test/.../screenshots).
+        unitTests.isIncludeAndroidResources = true
+    }
 
     lint {
         abortOnError = false
@@ -126,7 +130,24 @@ dependencies {
     implementation(project(":markupdate:card"))
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.test.manifest)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+}
+
+// Screenshots of the screens, rendered by Robolectric (no emulator needed): ./gradlew :app:testDebugUnitTest -Pscreenshots
+// They land in app/build/outputs/roborazzi. Left out of the normal test run, which stays fast.
+tasks.withType<Test>().configureEach {
+    if (project.hasProperty("screenshots")) {
+        systemProperty("roborazzi.test.record", "true")
+        filter { includeTestsMatching("nl.markmaaktmedia.bordeaux.screenshots.*") }
+    } else {
+        exclude("**/screenshots/**")
+    }
 }

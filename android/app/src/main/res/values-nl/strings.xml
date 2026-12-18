@@ -82,6 +82,6 @@
     <string name="settings_bright_border">Felle rand</string>
     <string name="settings_bright_border_sub">De rand licht op op HDR-schermen, zo fel als het felste deel van de foto</string>
     <string name="settings_remove_location">Locatie weghalen</string>
-    <string name="settings_remove_location_sub">Datum en camera blijven in het bestand</string>
+    <string name="settings_remove_location_sub">Haalt de GPS-positie uit de opgeslagen foto. Datum en camera blijven erin.</string>
     <string name="settings_quality">JPEG-kwaliteit</string>
 </resources>

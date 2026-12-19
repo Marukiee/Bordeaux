@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -54,7 +53,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -305,6 +303,7 @@ private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi,
 
 private val CellShape = 4.dp
 private val ChosenShape = 14.dp
+private val ChosenInset = 8.dp
 
 @Composable
 private fun Cell(
@@ -319,7 +318,8 @@ private fun Cell(
     modifier: Modifier,
 ) {
     val chosen = order >= 0
-    val scale by animateFloatAsState(if (chosen) 0.86f else 1f, BordeauxMotion.spatial(), label = "cellScale")
+    // A fixed margin, not a scale: 86% of a panorama across the screen took a fifth of it away, of a portrait hardly anything.
+    val inset: Dp by animateDpAsState(if (chosen) ChosenInset else 0.dp, BordeauxMotion.spatial(), label = "cellInset")
     val corner: Dp by animateDpAsState(if (chosen) ChosenShape else CellShape, BordeauxMotion.spatial(), label = "cellCorner")
     val image: ImageBitmap? by produceState(thumbs.cached(photo.uri)?.asImageBitmap(), photo.uri) {
         if (value == null) value = thumbs.load(photo.uri, widthPx, heightPx)?.asImageBitmap()
@@ -328,7 +328,7 @@ private fun Cell(
     Box(modifier) {
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .padding(inset)
                 .clip(RoundedCornerShape(corner))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .semantics { contentDescription = label; selected = chosen }

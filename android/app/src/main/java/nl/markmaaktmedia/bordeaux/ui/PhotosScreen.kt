@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -41,7 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -119,8 +120,8 @@ fun PhotosScreen(
     HdrWindow(enabled = current?.hdr == true)
 
     // The slider moves the preview at once and is saved when let go, so a drag is not a hundred writes.
-    var percent by remember(settings.fraction) { mutableIntStateOf((settings.fraction * 100).roundToInt()) }
-    val live = settings.copy(fraction = percent / 100f)
+    var fraction by remember(settings.fraction) { mutableFloatStateOf(settings.fraction) }
+    val live = settings.copy(fraction = fraction)
     val slides = current?.let { state.slidesOf(it) } ?: 0
     val working = state.export is ExportState.Working
 
@@ -144,9 +145,9 @@ fun PhotosScreen(
             }
             item(key = "border") {
                 BorderControls(
-                    percent = percent,
-                    onPercent = { percent = it },
-                    onPercentDone = { actions.setFraction(percent / 100f) },
+                    fraction = fraction,
+                    onFraction = { fraction = it },
+                    onFractionDone = { actions.setFraction(fraction) },
                     settings = live,
                     carousel = slides >= CarouselLayout.MIN_SLIDES,
                     actions = actions,
@@ -221,8 +222,10 @@ private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Uni
                 if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                 BordeauxMotion.colourSpec(), label = "ring",
             )
+            // In its own shape, like the gallery, within limits so a panorama does not push the rest off the screen.
+            val ratio = (photo.width.toFloat() / photo.height.coerceAtLeast(1)).coerceIn(0.6f, 2.4f)
             Box(
-                Modifier.size(76.dp).clip(TileShape).border(3.dp, ring, TileShape).background(MaterialTheme.colorScheme.surfaceContainer)
+                Modifier.height(76.dp).width(76.dp * ratio).clip(TileShape).border(3.dp, ring, TileShape).background(MaterialTheme.colorScheme.surfaceContainer)
                     .bouncyClickable { onSelect(index) },
             ) {
                 photo.thumb?.let { bitmap ->

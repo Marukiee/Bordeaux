@@ -55,7 +55,7 @@
 
     <string name="border_title">Rand</string>
     <string name="border_width">Breedte</string>
-    <string name="border_width_value">%1$d%%</string>
+    <string name="border_width_value">%1$s%%</string>
     <string name="border_colour">Kleur</string>
     <string name="colour_white">Wit</string>
     <string name="colour_black">Zwart</string>
@@ -125,4 +125,34 @@
     <string name="export_sdr_story">9:16 wordt zonder HDR opgeslagen.</string>
     <string name="export_mixed">%1$d van %2$d bestanden met HDR ✓. De rest kwam van foto\'s zonder gain map.</string>
     <string name="export_hdr_ok_all">Elk bestand heeft zijn gain map gehouden, rand neutraal. Blijft HDR op Instagram.</string>
+
+    <!-- Eigen galerij -->
+    <string name="gallery_title">Je foto\'s</string>
+    <string name="gallery_close">Sluiten</string>
+    <string name="gallery_favourites">Favorieten</string>
+    <string name="gallery_camera">Camera</string>
+    <string name="gallery_all">Alles</string>
+    <string name="gallery_count">%1$d van %2$d</string>
+    <string name="gallery_full">Vol, %1$d van %1$d</string>
+    <plurals name="gallery_add">
+        <item quantity="one">%d foto toevoegen</item>
+        <item quantity="other">%d foto\'s toevoegen</item>
+    </plurals>
+    <string name="gallery_photo">Foto</string>
+    <string name="gallery_photo_favourite">Foto, favoriet</string>
+    <string name="gallery_system_picker">Fotokiezer van Android</string>
+    <string name="gallery_access_title">Je foto\'s in hun eigen vorm</string>
+    <string name="gallery_access_body">Bordeaux laat je foto\'s zien zoals ze zijn, met je favorieten vooraan. Android vraagt één keer of Bordeaux ze mag zien. Er gaat niets van je telefoon af.</string>
+    <string name="gallery_access_blocked">Toegang tot je foto\'s staat uit. Zet hem aan in de instellingen van de app, bij de rechten.</string>
+    <string name="gallery_access_allow">Toegang geven</string>
+    <string name="gallery_access_settings">Instellingen openen</string>
+    <string name="gallery_partial">Bordeaux ziet alleen de foto\'s die je ervoor koos.</string>
+    <string name="gallery_partial_change">Wijzigen</string>
+    <string name="gallery_none_favourites">Geen favorieten</string>
+    <string name="gallery_none_favourites_body">Foto\'s die je favoriet maakt, staan hier als je galerij-app dat aan Android doorgeeft. Niet elke app doet dat. Delen vanuit die app naar Bordeaux werkt altijd.</string>
+    <string name="gallery_none_camera">Geen camerafoto\'s</string>
+    <string name="gallery_none_camera_body">Niets in DCIM/Camera.</string>
+    <string name="gallery_none">Geen foto\'s</string>
+    <string name="gallery_none_body">Android laat Bordeaux geen foto\'s zien.</string>
+    <string name="gallery_show_all">Alle foto\'s tonen</string>
 </resources>

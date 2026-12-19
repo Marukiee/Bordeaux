@@ -5,9 +5,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,7 @@ import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
 import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
+import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
 
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
@@ -49,11 +52,17 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // The settings page that is open, or null for the overview.
     var page by remember { mutableStateOf<SettingsPage?>(null) }
 
-    // The system Photo Picker: no storage permission, and the person sees only what they chose to share.
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MainViewModel.MAX_PHOTOS)) { uris ->
+    // Bordeaux's own picker, with the photos in their real shape and the favourites; it closes when photos are added.
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    // Android's Photo Picker, for cloud photos and for when the gallery has no access. Adds what it returns.
+    val systemPick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MainViewModel.MAX_PHOTOS)) { uris ->
         vm.add(uris)
     }
-    val openPicker = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val openSystemPicker = {
+        gallery = false
+        systemPick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    val openPicker = { gallery = true }
 
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
@@ -80,6 +89,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 
     val pageBack: () -> Unit = { page = null }
     BackHandler(enabled = tab == 1 && page != null) { pageBack() }
+    BackHandler(enabled = gallery) { gallery = false }
 
     val items = listOf(
         NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
@@ -105,5 +115,21 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             onSelect = { tab = it; page = null },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
         )
+        AnimatedVisibility(
+            gallery,
+            enter = slideInVertically(BordeauxMotion.spatial()) { it / 10 } + fadeIn(BordeauxMotion.fadeSpec()),
+            exit = slideOutVertically(BordeauxMotion.spatial()) { it / 10 } + fadeOut(BordeauxMotion.fadeSpec()),
+        ) {
+            GalleryScreen(
+                room = MainViewModel.MAX_PHOTOS - state.photos.size - state.loading,
+                onAdd = { uris ->
+                    vm.add(uris)
+                    gallery = false
+                    tab = 0
+                },
+                onClose = { gallery = false },
+                onSystemPicker = openSystemPicker,
+            )
+        }
     }
 }

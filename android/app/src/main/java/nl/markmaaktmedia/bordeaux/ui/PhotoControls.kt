@@ -8,9 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -33,6 +35,7 @@ import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
 import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
+import java.text.NumberFormat
 import kotlin.math.roundToInt
 
 /**
@@ -99,9 +102,9 @@ private fun SlideStepper(count: Int, max: Int, onChange: (Int) -> Unit) {
 /** Width, colour, format and size of the border, right under the photo they change. Size is for single photos. */
 @Composable
 internal fun BorderControls(
-    percent: Int,
-    onPercent: (Int) -> Unit,
-    onPercentDone: () -> Unit,
+    fraction: Float,
+    onFraction: (Float) -> Unit,
+    onFractionDone: () -> Unit,
     settings: ExportSettings,
     carousel: Boolean,
     actions: PhotosActions,
@@ -111,7 +114,7 @@ internal fun BorderControls(
         SectionHeader(stringResource(R.string.border_title), top = 4.dp)
         SettingsGroup(Modifier.animateContentSize(BordeauxMotion.spatial())) {
             ContentRow(0, rows, BordeauxIcons.Border, stringResource(R.string.border_width)) {
-                BorderWidthSlider(percent, onPercent, onPercentDone)
+                BorderWidthSlider(fraction, onFraction, onFractionDone)
             }
             ContentRow(1, rows, BordeauxIcons.Fill, stringResource(R.string.border_colour)) {
                 val names = mapOf(
@@ -166,27 +169,42 @@ internal fun formatLabel(format: Format, original: String): String = when (forma
 
 /** 0 to 20% of the short side in whole steps, with a tick at each step and a firmer one at the ends. */
 @Composable
-private fun BorderWidthSlider(percent: Int, onChange: (Int) -> Unit, onFinished: () -> Unit) {
+private fun BorderWidthSlider(fraction: Float, onChange: (Float) -> Unit, onFinished: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    val max = (BorderLayout.MAX_FRACTION * 100).roundToInt()
+    val stops = BorderLayout.WIDTH_STOPS
+    val last = stops.lastIndex
+    val at = BorderLayout.nearestStop(fraction)
+    val format = rememberPercentFormat()
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.border_width_value, 0), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.border_width_value, percent), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(stringResource(R.string.border_width_value, max), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(format(stops[0]), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(format(fraction * 100), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(format(stops[last]), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
-            value = percent.toFloat(),
+            value = at.toFloat(),
             onValueChange = {
-                val value = it.roundToInt()
-                if (value != percent) {
-                    haptics.performHapticFeedback(if (value == 0 || value == max) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick)
-                    onChange(value)
+                val index = it.roundToInt().coerceIn(0, last)
+                if (index != at) {
+                    haptics.performHapticFeedback(if (index == 0 || index == last) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick)
+                    onChange(stops[index] / 100f)
                 }
             },
             onValueChangeFinished = onFinished,
-            valueRange = 0f..max.toFloat(),
-            steps = max - 1,
+            valueRange = 0f..last.toFloat(),
+            steps = last - 1,
         )
+    }
+}
+
+/** "2.5%" or "2,5%", as the phone writes numbers; whole numbers without a decimal. */
+@Composable
+private fun rememberPercentFormat(): (Float) -> String {
+    val locale = LocalConfiguration.current.locales[0]
+    val template = stringResource(R.string.border_width_value)
+    return remember(locale, template) {
+        val number = NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 1 }
+        val format: (Float) -> String = { percent -> template.format(number.format(percent.toDouble())) }
+        format
     }
 }

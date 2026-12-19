@@ -2,9 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Geen opslagrechten: foto's komen via de Photo Picker binnen en gaan via MediaStore naar Pictures/Bordeaux.
-        INTERNET, REQUEST_INSTALL_PACKAGES en de installer-ontvanger komen uit de manifest van markupdate.
+        Eigen fotokiezer (Mark, 2026-12-19): foto's in hun echte verhouding en de favorieten uit MediaStore. Daarvoor
+        READ_MEDIA_IMAGES; USER_SELECTED laat Android "Foto's selecteren" aanbieden, en ACCESS_MEDIA_LOCATION geeft de
+        originele bytes met de locatie erin. Android's Photo Picker blijft als uitweg. Uitvoer via MediaStore naar
+        Pictures/Bordeaux. INTERNET, REQUEST_INSTALL_PACKAGES en de installer-ontvanger komen uit markupdate.
     -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <application
         android:name=".BordeauxApp"
@@ -24,6 +29,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Delen vanuit Immich of de galerij: de foto's komen in de strook. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
     </application>

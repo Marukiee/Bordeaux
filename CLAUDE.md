@@ -46,7 +46,11 @@ MarkMaaktAI heeft. De regels staan in `MarkMaaktAI/CLAUDE.md` ("Designtaal", "De
 - Kotlin, Compose, Material 3, één activity. Versies uit de catalogus van Keeper (AGP 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01).
 - `android/markupdate/` is de **gedeelde updater van al Marks apps**, een kopie uit Keeper (`BRON` noemt de commit). **Nooit hier
   aanpassen**: wijzigen in Keeper en syncen (zie `markupdate/README.md`).
-- Foto's via de Photo Picker (geen opslagrechten), uitvoer via MediaStore naar `Pictures/Bordeaux`.
+- Foto's via een **eigen fotokiezer** (Mark, 2026-12-19: echte verhoudingen en favorieten, de Photo Picker toont alleen
+  vierkantjes). `photo/Gallery.kt` leest MediaStore met `READ_MEDIA_IMAGES` (of de gedeeltelijke toegang van Android 14);
+  favorieten via `QUERY_ARG_MATCH_FAVORITE = MATCH_ONLY`. Of een galerij-app (ColorOS Foto's, Immich) zijn favorieten in
+  MediaStore zet, staat nergens: Immich leest `IS_FAVORITE` alleen bij uploaden. Daarom kan Bordeaux ook foto's **ontvangen
+  via Delen**. Android's Photo Picker blijft als uitweg. Uitvoer via MediaStore naar `Pictures/Bordeaux`.
 
 ## Waar deze sessies draaien
 
@@ -74,9 +78,12 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   kiest de byte die het dichtst bij boost 1,0 uitkomt.
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
-- Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). De Photo Picker haalt de
-  GPS-gegevens er meestal al uit; sinds de Mainline-update van augustus 2026 kan een app de gebruiker in de picker laten
-  kiezen om ze mee te geven. Nog niet ingebouwd: eerst de officiële Photo Picker-documentatie lezen.
+- Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). MediaStore en de Photo Picker
+  halen de GPS eruit; via de eigen kiezer leest `ExifCopy` de originele bytes (`MediaStore.setRequireOriginal`, met
+  `ACCESS_MEDIA_LOCATION`, zie de gids "Access media files from shared storage"). Zonder dat recht valt hij terug op de
+  gewone URI, dus zonder locatie.
+- Randbreedte is een fractie van de korte kant van het canvas. Standaard 2,5%: 27 van 1080 px opzij, zoals Mark's eigen
+  posts (2026-12-19). De schuif stopt op `BorderLayout.WIDTH_STOPS` (halve procenten tot 4%).
 
 ## Signing en updates
 
@@ -112,3 +119,5 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 - 2026-12-18: mijlpaal 3 met de carrousel erin (Mark wilde een panorama in slides kunnen knippen): formaten, batch ("Alles
   opslaan"), delen, panorama naar 2 tot 20 slides (hele foto of vullen, doorlopend of eigen rand), pager-voorbeeld. Eén canvas
   per slide met een venster (`Placement.window`); de gain map wordt langs dezelfde lijnen gesneden (`CarouselExportTest`).
+- 2026-12-19: eigen fotokiezer (rijen in echte verhouding, Favorieten / Camera / Alles, volgorde van tikken), delen naar
+  Bordeaux, rand standaard 2,5%. `GalleryTest` controleert draaiing, favorieten en de Camera-map op de emulator.

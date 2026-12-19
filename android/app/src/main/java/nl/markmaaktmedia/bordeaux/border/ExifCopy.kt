@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import nl.markmaaktmedia.bordeaux.photo.Gallery
 import java.io.File
 
 /**
@@ -43,10 +44,13 @@ object ExifCopy {
         ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_H_POSITIONING_ERROR, ExifInterface.TAG_GPS_MAP_DATUM,
     )
 
+    private fun read(context: Context, uri: Uri?): ExifInterface? =
+        uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { s -> ExifInterface(s) } }.getOrNull() }
+
     /** The whole APP1 segment, or null when the source has nothing to copy or cannot be read. Blocks. */
     fun segment(context: Context, source: Uri, width: Int, height: Int, keepLocation: Boolean): ByteArray? {
         val tags = try {
-            val exif = context.contentResolver.openInputStream(source)?.use { ExifInterface(it) } ?: return null
+            val exif = read(context, Gallery.original(context, source)) ?: read(context, source) ?: return null
             (camera + if (keepLocation) location else emptyList()).mapNotNull { tag -> exif.getAttribute(tag)?.let { tag to it } }
         } catch (_: Exception) {
             return null

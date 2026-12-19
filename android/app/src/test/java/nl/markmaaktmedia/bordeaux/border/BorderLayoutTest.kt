@@ -113,4 +113,22 @@ class BorderLayoutTest {
         val p = BorderLayout.place(4000, 3000, 0.1f, ExportSize.Instagram, Format.Square)
         assertEquals(PixelRect(p.photoX, p.photoY, p.photoX + p.photoWidth, p.photoY + p.photoHeight), p.window)
     }
+
+    @Test fun theDefaultIsTheBorderOfMarksOwnPosts() {
+        // His example: a 3:2 photo in a 1080 square with 27 px on each side; the grid of 4 makes that 28.
+        val p = BorderLayout.place(6000, 4000, BorderLayout.DEFAULT_FRACTION, ExportSize.Instagram, Format.Square)
+        assertEquals(1080, p.width)
+        assertEquals(28, p.window.left)
+        assertEquals(1080 - 28, p.window.right)
+    }
+
+    @Test fun theSliderStopsAtHalfPercentsWhereABorderIsThin() {
+        assertEquals(2.5f, BorderLayout.WIDTH_STOPS[BorderLayout.nearestStop(BorderLayout.DEFAULT_FRACTION)])
+        assertEquals(0, BorderLayout.nearestStop(0f))
+        assertEquals(BorderLayout.WIDTH_STOPS.lastIndex, BorderLayout.nearestStop(BorderLayout.MAX_FRACTION))
+        // A width saved by an older version lands on the nearest stop.
+        assertEquals(12f, BorderLayout.WIDTH_STOPS[BorderLayout.nearestStop(0.13f)])
+        assertEquals(BorderLayout.MAX_FRACTION * 100, BorderLayout.WIDTH_STOPS.last())
+    }
+
 }

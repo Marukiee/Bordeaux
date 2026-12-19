@@ -17,9 +17,9 @@ border on both: the photo and its gain map get the same canvas, and the border g
 
 ## Screenshots
 
-| Photos | Carousel | Settings |
-|---|---|---|
-| ![Photos](docs/screenshots/photos.png) | ![Carousel](docs/screenshots/carousel.png) | ![Settings](docs/screenshots/settings.png) |
+| Photos | Your photos | Carousel | Settings |
+|---|---|---|---|
+| ![Photos](docs/screenshots/photos.png) | ![Your photos](docs/screenshots/gallery.png) | ![Carousel](docs/screenshots/carousel.png) | ![Settings](docs/screenshots/settings.png) |
 
 ## Install
 
@@ -28,7 +28,8 @@ After that, Bordeaux finds and installs its own updates.
 
 ## How it works
 
-- Photos come in through the system Photo Picker, so the app needs no storage permission.
+- Photos come from Bordeaux's own picker: your photos in their real shape, favourites first. It needs access to your
+  photos (Android asks once; "Select photos" works too). Android's Photo Picker and sharing to Bordeaux work as well.
 - Decoding and encoding use Android's own `ImageDecoder`, `Bitmap.setGainmap` and JPEG encoder (Ultra HDR).
 - The gain map of the border is set to the value that means "no boost", worked out from the photo's own gain map metadata.
 

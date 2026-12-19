@@ -52,6 +52,7 @@ object ExportCheck {
     private const val TOLERANCE = 0.01f
     /** JPEG keeps a flat area within a step or two; more than this is a wrong value, not compression. */
     private const val BORDER_TOLERANCE = 3
+    private const val MIN_SAMPLE_BAND = 8
 
     /**
      * Decodes [jpeg] and compares it with what was meant: the size of [placement], the settings of [expected] (null when
@@ -112,7 +113,8 @@ object ExportCheck {
      */
     fun borderValue(contents: Bitmap, placement: Placement): IntArray? {
         val sy = contents.height.toDouble() / placement.height
-        if (placement.topBand * sy < 3) return null
+        // One JPEG block (8 px) of border at least: in a thinner band the photo's edge rings into the sample.
+        if (placement.topBand * sy < MIN_SAMPLE_BAND) return null
         val x = (contents.width / 2).coerceIn(0, contents.width - 1)
         val y = (placement.topBand / 2.0 * sy).toInt().coerceIn(0, contents.height - 1)
         val raw = ByteArray(contents.rowBytes * contents.height)

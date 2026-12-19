@@ -1,5 +1,6 @@
 package nl.markmaaktmedia.bordeaux.border
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -75,6 +76,21 @@ enum class Format(val ratio: Float?) {
 object BorderLayout {
     const val INSTAGRAM_WIDTH = 1080
     const val MAX_FRACTION = 0.2f
+
+    /** 2.5%: 27 of 1080 px on each side, the border Mark uses on Instagram (2026-12-19). */
+    const val DEFAULT_FRACTION = 0.025f
+
+    /**
+     * The places the width slider stops, in percent. Half steps where a border is thin, because there one pixel more
+     * shows; whole and larger steps above that, where nobody tells 13 from 14 percent apart.
+     */
+    val WIDTH_STOPS = floatArrayOf(0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f, 5f, 6f, 7f, 8f, 10f, 12f, 15f, 20f)
+
+    /** The stop nearest to [fraction], for a width saved before the stops were what they are now. */
+    fun nearestStop(fraction: Float): Int {
+        val percent = fraction * 100
+        return WIDTH_STOPS.indices.minBy { abs(WIDTH_STOPS[it] - percent) }
+    }
 
     /** About 50 MP at 4:3. A larger result costs memory and seconds and no screen or app shows the difference. */
     const val MAX_EDGE = 8192

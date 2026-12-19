@@ -29,7 +29,14 @@ import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.border.Exported
 import nl.markmaaktmedia.bordeaux.border.Verification
+import nl.markmaaktmedia.bordeaux.photo.GalleryAccess
+import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
+import nl.markmaaktmedia.bordeaux.photo.GalleryPhoto
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
+import nl.markmaaktmedia.bordeaux.photo.ThumbSource
+import nl.markmaaktmedia.bordeaux.ui.GalleryActions
+import nl.markmaaktmedia.bordeaux.ui.GalleryContent
+import nl.markmaaktmedia.bordeaux.ui.GalleryUi
 import nl.markmaaktmedia.bordeaux.ui.PhotosActions
 import nl.markmaaktmedia.bordeaux.ui.PhotosScreen
 import nl.markmaaktmedia.bordeaux.ui.SettingsPageScreen
@@ -89,12 +96,43 @@ class ScreensScreenshotTest {
     @Test fun settingsDark() = shot("settings-dark", ThemeMode.DARK, 1) { SettingsScreen({}, padding) }
     @Test fun exportSettings() = shot("settings-export", ThemeMode.LIGHT, 1) { SettingsPageScreen(SettingsPage.Export, {}, {}, padding) }
 
-    private fun shot(name: String, mode: ThemeMode, tab: Int, screen: @Composable () -> Unit) {
+    /** Bordeaux's own picker on favourites, two photos chosen: a panorama and a portrait. */
+    @Test fun gallery() {
+        val photos = listOf(
+            4000 to 3000, 3072 to 4096, 7872 to 2912, 4096 to 3072, 3000 to 3000, 2912 to 5184, 4000 to 3000,
+            3072 to 4096, 3072 to 4096, 5184 to 2912, 4000 to 3000, 3000 to 3000, 3072 to 4096, 4000 to 3000,
+        ).mapIndexed { i, (w, h) -> GalleryPhoto(Uri.parse("content://media/external/images/media/$i"), w, h, favourite = true) }
+        val colours = listOf(
+            Color.rgb(36, 64, 140) to Color.rgb(250, 160, 80), Color.rgb(30, 90, 60) to Color.rgb(200, 220, 140),
+            Color.rgb(120, 20, 50) to Color.rgb(255, 200, 170), Color.rgb(20, 40, 60) to Color.rgb(120, 180, 220),
+        )
+        val thumbs = object : ThumbSource {
+            val made = photos.mapIndexed { i, p ->
+                val (from, to) = colours[i % colours.size]
+                p.uri to picture((p.ratio * 240).toInt(), 240, from, to)
+            }.toMap()
+            override fun cached(uri: Uri) = made[uri]
+            override suspend fun load(uri: Uri, width: Int, height: Int) = made[uri]
+        }
+        val ui = GalleryUi(GalleryAccess.All, GalleryFilter.Favourites, photos, listOf(photos[2].uri, photos[1].uri), room = 20)
+        shot("gallery", ThemeMode.LIGHT, 0, nav = false) { GalleryContent(ui, thumbs, GalleryActions()) }
+    }
+
+    @Test fun galleryAccess() {
+        val ui = GalleryUi(GalleryAccess.None, GalleryFilter.Favourites, emptyList(), emptyList(), room = 20)
+        val none = object : ThumbSource {
+            override fun cached(uri: Uri): Bitmap? = null
+            override suspend fun load(uri: Uri, width: Int, height: Int): Bitmap? = null
+        }
+        shot("gallery-access", ThemeMode.LIGHT, 0, nav = false) { GalleryContent(ui, none, GalleryActions()) }
+    }
+
+    private fun shot(name: String, mode: ThemeMode, tab: Int, nav: Boolean = true, screen: @Composable () -> Unit) {
         compose.setContent {
             BordeauxTheme(Appearance(mode = mode)) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Box(Modifier.padding(top = 32.dp)) { screen() }
-                    FloatingNavBar(
+                    if (nav) FloatingNavBar(
                         items = listOf(
                             NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
                             NavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),

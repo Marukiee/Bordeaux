@@ -17,7 +17,7 @@ import java.util.Locale
  * quality 95. [fit] and [join] are for panoramas cut into a carousel.
  */
 data class ExportSettings(
-    val fraction: Float = 0.05f,
+    val fraction: Float = BorderLayout.DEFAULT_FRACTION,
     val look: BorderLook = BorderLook(),
     val size: ExportSize = ExportSize.Instagram,
     val quality: Int = 95,

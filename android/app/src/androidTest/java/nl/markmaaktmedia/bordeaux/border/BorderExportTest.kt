@@ -90,6 +90,14 @@ class BorderExportTest {
         assertEquals(1f, g.minDisplayRatioForHdrTransition, 0.01f)
     }
 
+    @Test fun aThinBorderIsNotReportedAsWrong() {
+        // 2.5% in the photo's own shape: too thin to sample well, so it is not checked rather than called not neutral.
+        val src = hdrSource("thin.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.Original))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.verification.hdrOk)
+    }
+
     @Test fun brightBorderUsesTheFullBoost() {
         val src = hdrSource("bright.jpg")
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(brightBorder = true)))

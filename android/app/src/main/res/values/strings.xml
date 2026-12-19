@@ -61,7 +61,7 @@
 
     <string name="border_title">Border</string>
     <string name="border_width">Width</string>
-    <string name="border_width_value">%1$d%%</string>
+    <string name="border_width_value">%1$s%%</string>
     <string name="border_colour">Colour</string>
     <string name="colour_white">White</string>
     <string name="colour_black">Black</string>
@@ -131,4 +131,34 @@
     <string name="export_sdr_story">9:16 is saved without HDR.</string>
     <string name="export_mixed">%1$d of %2$d files with HDR ✓. The others came from photos without a gain map.</string>
     <string name="export_hdr_ok_all">Every file kept its gain map, border neutral. Stays HDR on Instagram.</string>
+
+    <!-- Own gallery -->
+    <string name="gallery_title">Your photos</string>
+    <string name="gallery_close">Close</string>
+    <string name="gallery_favourites">Favourites</string>
+    <string name="gallery_camera">Camera</string>
+    <string name="gallery_all">All</string>
+    <string name="gallery_count">%1$d of %2$d</string>
+    <string name="gallery_full">Full, %1$d of %1$d</string>
+    <plurals name="gallery_add">
+        <item quantity="one">Add %d photo</item>
+        <item quantity="other">Add %d photos</item>
+    </plurals>
+    <string name="gallery_photo">Photo</string>
+    <string name="gallery_photo_favourite">Photo, favourite</string>
+    <string name="gallery_system_picker">Android\'s photo picker</string>
+    <string name="gallery_access_title">Your photos in their own shape</string>
+    <string name="gallery_access_body">Bordeaux shows your photos as they are, with your favourites first. Android asks once whether Bordeaux may see them. Nothing leaves your phone.</string>
+    <string name="gallery_access_blocked">Access to your photos is off. Turn it on in the app\'s settings, under permissions.</string>
+    <string name="gallery_access_allow">Allow access</string>
+    <string name="gallery_access_settings">Open settings</string>
+    <string name="gallery_partial">Bordeaux only sees the photos you chose for it.</string>
+    <string name="gallery_partial_change">Change</string>
+    <string name="gallery_none_favourites">No favourites</string>
+    <string name="gallery_none_favourites_body">Photos you mark as favourite show up here when your gallery app passes that on to Android. Not every app does. Sharing from that app to Bordeaux always works.</string>
+    <string name="gallery_none_camera">No camera photos</string>
+    <string name="gallery_none_camera_body">Nothing in DCIM/Camera.</string>
+    <string name="gallery_none">No photos</string>
+    <string name="gallery_none_body">Android shows Bordeaux no photos.</string>
+    <string name="gallery_show_all">Show all photos</string>
 </resources>

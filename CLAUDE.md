@@ -4,7 +4,7 @@ Vaste afspraken voor dit project. Lees dit voordat je iets aanpast.
 
 ## Wat dit is
 
-Android-app voor Mark's Oppo Find X9 Ultra (Android 17 sinds 2026-12, ColorOS). Zet een (witte) rand om Ultra HDR-foto's, los of in een batch,
+Android-app voor Mark's Oppo Find X9 Ultra (Android 17 volgens Mark op 2026-12-19, ColorOS). Zet een (witte) rand om Ultra HDR-foto's, los of in een batch,
 en knipt panorama's in gelijke slides voor een Instagram-carrousel, **zonder de gain map kwijt te raken**. Werktitel was "Rand";
 Mark koos Bordeaux (2026-12-18).
 

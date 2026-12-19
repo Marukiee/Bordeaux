@@ -107,6 +107,13 @@ class GalleryTest {
         assertNull(find(GalleryFilter.Camera, elsewhere))
     }
 
+    @Test fun keeperIsKeepersFolder() {
+        val kept = insert("kept-HDR", 320, 240, folder = Gallery.KEEPER_FOLDER)
+        val elsewhere = insert("not-kept", 320, 240)
+        need(find(GalleryFilter.Keeper, kept), "Keeper photo in Keeper")
+        assertNull(find(GalleryFilter.Keeper, elsewhere))
+    }
+
     @Test fun newestFirst() {
         val older = insert("older", 320, 240)
         val newer = insert("newer", 320, 240)

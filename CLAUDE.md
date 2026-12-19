@@ -119,5 +119,9 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 - 2026-12-18: mijlpaal 3 met de carrousel erin (Mark wilde een panorama in slides kunnen knippen): formaten, batch ("Alles
   opslaan"), delen, panorama naar 2 tot 20 slides (hele foto of vullen, doorlopend of eigen rand), pager-voorbeeld. Eén canvas
   per slide met een venster (`Placement.window`); de gain map wordt langs dezelfde lijnen gesneden (`CarouselExportTest`).
-- 2026-12-19: eigen fotokiezer (rijen in echte verhouding, Favorieten / Camera / Alles, volgorde van tikken), delen naar
-  Bordeaux, rand standaard 2,5%. `GalleryTest` controleert draaiing, favorieten en de Camera-map op de emulator.
+- 2026-12-19: eigen fotokiezer (rijen in echte verhouding, volgorde van tikken), delen naar Bordeaux, rand standaard 2,5%.
+  Tabs Alles (standaard), Favorieten, Camera, Keeper (Mark). Keeper is Marks andere app; de tab toont zijn uitvoermap
+  `Pictures/Keeper/` (Keepers standaard, zijn instelling is hier niet te zien). Keeper leest ook de hartjes van de
+  Oppo-galerij uit `IS_FAVORITE`, dus die galerij zet ze daar waarschijnlijk. De breedte staat sinds die dag onder de
+  sleutel `border_width`, zodat Marks oude 2% van een testbuild niet bleef staan. `GalleryTest` controleert draaiing,
+  favorieten, de Camera- en de Keeper-map op de emulator.

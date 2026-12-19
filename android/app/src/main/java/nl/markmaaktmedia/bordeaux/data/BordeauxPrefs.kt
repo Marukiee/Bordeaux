@@ -29,7 +29,8 @@ class BordeauxPrefs(private val context: Context) {
     private object K {
         val themeMode = stringPreferencesKey("theme_mode")
         val wallpaperAccent = booleanPreferencesKey("wallpaper_accent")
-        val fraction = floatPreferencesKey("border_fraction")
+        // "border_fraction" held widths from before 2.5% became the default (2026-12-19); a new key starts everyone there once.
+        val fraction = floatPreferencesKey("border_width")
         val colour = intPreferencesKey("border_colour")
         val size = stringPreferencesKey("export_size")
         val quality = intPreferencesKey("jpeg_quality")

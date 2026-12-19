@@ -126,7 +126,7 @@ fun GalleryScreen(room: Int, onAdd: (List<Uri>) -> Unit, onClose: () -> Unit, on
     val thumbs = remember(resolver) { MediaThumbs(resolver) }
     var access by remember { mutableStateOf(Gallery.access(context)) }
     var blocked by remember { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf<GalleryFilter?>(null) }
+    var filter by rememberSaveable { mutableStateOf(GalleryFilter.All) }
     var refresh by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf(emptyList<Uri>()) }
 
@@ -149,17 +149,11 @@ fun GalleryScreen(room: Int, onAdd: (List<Uri>) -> Unit, onClose: () -> Unit, on
             return@produceState
         }
         val chosen = filter
-        if (chosen == null) {
-            // Favourites first, if Android knows of any; otherwise everything.
-            val any = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, GalleryFilter.Favourites, limit = 1) }.getOrNull() }
-            filter = if (any.isNullOrEmpty()) GalleryFilter.All else GalleryFilter.Favourites
-            return@produceState
-        }
         value = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosen) }.getOrDefault(emptyList()) }
     }
 
     GalleryContent(
-        ui = GalleryUi(access, filter ?: GalleryFilter.Favourites, photos.takeIf { filter != null }, selected, room, blocked),
+        ui = GalleryUi(access, filter, photos, selected, room, blocked),
         thumbs = thumbs,
         actions = GalleryActions(
             close = onClose,
@@ -198,9 +192,10 @@ fun GalleryContent(ui: GalleryUi, thumbs: ThumbSource, actions: GalleryActions) 
             GalleryTop(ui, actions.close)
             if (ui.access != GalleryAccess.None) {
                 val names = mapOf(
+                    GalleryFilter.All to stringResource(R.string.gallery_all),
                     GalleryFilter.Favourites to stringResource(R.string.gallery_favourites),
                     GalleryFilter.Camera to stringResource(R.string.gallery_camera),
-                    GalleryFilter.All to stringResource(R.string.gallery_all),
+                    GalleryFilter.Keeper to stringResource(R.string.gallery_keeper),
                 )
                 SegmentedPillRow(
                     GalleryFilter.entries, ui.filter, { names.getValue(it) }, actions.setFilter,
@@ -414,6 +409,7 @@ private fun EmptyFilter(filter: GalleryFilter, actions: GalleryActions) {
     val (title, body) = when (filter) {
         GalleryFilter.Favourites -> R.string.gallery_none_favourites to R.string.gallery_none_favourites_body
         GalleryFilter.Camera -> R.string.gallery_none_camera to R.string.gallery_none_camera_body
+        GalleryFilter.Keeper -> R.string.gallery_none_keeper to R.string.gallery_none_keeper_body
         GalleryFilter.All -> R.string.gallery_none to R.string.gallery_none_body
     }
     EmptyState(

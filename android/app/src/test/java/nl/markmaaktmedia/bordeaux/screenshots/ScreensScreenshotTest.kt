@@ -96,12 +96,12 @@ class ScreensScreenshotTest {
     @Test fun settingsDark() = shot("settings-dark", ThemeMode.DARK, 1) { SettingsScreen({}, padding) }
     @Test fun exportSettings() = shot("settings-export", ThemeMode.LIGHT, 1) { SettingsPageScreen(SettingsPage.Export, {}, {}, padding) }
 
-    /** Bordeaux's own picker on favourites, two photos chosen: a panorama and a portrait. */
+    /** Bordeaux's own picker on all photos, two chosen: a panorama and a portrait. Hearts on the favourites. */
     @Test fun gallery() {
         val photos = listOf(
             4000 to 3000, 3072 to 4096, 7872 to 2912, 4096 to 3072, 3000 to 3000, 2912 to 5184, 4000 to 3000,
             3072 to 4096, 3072 to 4096, 5184 to 2912, 4000 to 3000, 3000 to 3000, 3072 to 4096, 4000 to 3000,
-        ).mapIndexed { i, (w, h) -> GalleryPhoto(Uri.parse("content://media/external/images/media/$i"), w, h, favourite = true) }
+        ).mapIndexed { i, (w, h) -> GalleryPhoto(Uri.parse("content://media/external/images/media/$i"), w, h, favourite = i % 4 == 1) }
         val colours = listOf(
             Color.rgb(36, 64, 140) to Color.rgb(250, 160, 80), Color.rgb(30, 90, 60) to Color.rgb(200, 220, 140),
             Color.rgb(120, 20, 50) to Color.rgb(255, 200, 170), Color.rgb(20, 40, 60) to Color.rgb(120, 180, 220),
@@ -114,7 +114,7 @@ class ScreensScreenshotTest {
             override fun cached(uri: Uri) = made[uri]
             override suspend fun load(uri: Uri, width: Int, height: Int) = made[uri]
         }
-        val ui = GalleryUi(GalleryAccess.All, GalleryFilter.Favourites, photos, listOf(photos[2].uri, photos[1].uri), room = 20)
+        val ui = GalleryUi(GalleryAccess.All, GalleryFilter.All, photos, listOf(photos[2].uri, photos[1].uri), room = 20)
         shot("gallery", ThemeMode.LIGHT, 0, nav = false) { GalleryContent(ui, thumbs, GalleryActions()) }
     }
 

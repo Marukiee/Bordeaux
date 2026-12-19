@@ -23,7 +23,8 @@ data class GalleryPhoto(val uri: Uri, val width: Int, val height: Int, val favou
     val ratio: Float get() = if (width > 0 && height > 0) width.toFloat() / height else 1f
 }
 
-enum class GalleryFilter { Favourites, Camera, All }
+/** In the order of the tabs: everything first (Mark, 2026-12-19), then favourites, the camera and Keeper's output. */
+enum class GalleryFilter { All, Favourites, Camera, Keeper }
 
 /** How much of the phone's photos Bordeaux may see: none, the ones the person chose (Android 14+), or all of them. */
 enum class GalleryAccess { None, Some, All }
@@ -64,6 +65,19 @@ object Gallery {
         MediaStore.MediaColumns.IS_FAVORITE,
     )
 
+    val CAMERA_FOLDER = "${Environment.DIRECTORY_DCIM}/Camera/"
+
+    /**
+     * Where Mark's other app Keeper puts the photos he chose at the end of a day (its default, `Pictures/Keeper/`;
+     * Keeper's own setting can move it and Bordeaux cannot see that). Names end in -HDR or -SDR.
+     */
+    const val KEEPER_FOLDER = "Pictures/Keeper/"
+
+    private fun Bundle.folder(path: String) {
+        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?")
+        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$path%"))
+    }
+
     /** Newest first. Blocking: call it off the main thread. */
     fun query(resolver: ContentResolver, filter: GalleryFilter, limit: Int = 0): List<GalleryPhoto> {
         val args = Bundle().apply {
@@ -71,10 +85,8 @@ object Gallery {
             when (filter) {
                 // The documented filter; favourites are not left out by default, so MATCH_ONLY is what narrows it down.
                 GalleryFilter.Favourites -> putInt(MediaStore.QUERY_ARG_MATCH_FAVORITE, MediaStore.MATCH_ONLY)
-                GalleryFilter.Camera -> {
-                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?")
-                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("${Environment.DIRECTORY_DCIM}/Camera/%"))
-                }
+                GalleryFilter.Camera -> folder(CAMERA_FOLDER)
+                GalleryFilter.Keeper -> folder(KEEPER_FOLDER)
                 GalleryFilter.All -> Unit
             }
             if (limit > 0) putInt(ContentResolver.QUERY_ARG_LIMIT, limit)

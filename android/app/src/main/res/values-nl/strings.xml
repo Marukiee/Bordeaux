@@ -154,5 +154,7 @@
     <string name="gallery_none_camera_body">Niets in DCIM/Camera.</string>
     <string name="gallery_none">Geen foto\'s</string>
     <string name="gallery_none_body">Android laat Bordeaux geen foto\'s zien.</string>
+    <string name="gallery_none_keeper">Niets uit Keeper</string>
+    <string name="gallery_none_keeper_body">Keeper zet de foto\'s die je koos in Pictures/Keeper. Daar staat nog niets.</string>
     <string name="gallery_show_all">Alle foto\'s tonen</string>
 </resources>

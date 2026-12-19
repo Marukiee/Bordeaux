@@ -160,5 +160,8 @@
     <string name="gallery_none_camera_body">Nothing in DCIM/Camera.</string>
     <string name="gallery_none">No photos</string>
     <string name="gallery_none_body">Android shows Bordeaux no photos.</string>
+    <string name="gallery_keeper" translatable="false">Keeper</string>
+    <string name="gallery_none_keeper">Nothing from Keeper</string>
+    <string name="gallery_none_keeper_body">Keeper puts the photos you chose in Pictures/Keeper. There is nothing there yet.</string>
     <string name="gallery_show_all">Show all photos</string>
 </resources>

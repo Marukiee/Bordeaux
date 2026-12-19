@@ -28,6 +28,7 @@ import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
+import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.ui.PercentSlider
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
@@ -40,7 +41,7 @@ import nl.markmaaktmedia.bordeaux.ui.theme.LocalAppearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
 
 /** One page under Settings. */
-enum class SettingsPage { Export, Look, Updates }
+enum class SettingsPage { Export, Gallery, Look, Updates }
 
 /** The frame of every settings page: back button and title, the groups below. Scrolls as one column, with room for the navigation bar. */
 @Composable
@@ -93,6 +94,41 @@ internal fun LookPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         }
     }
 }
+
+/** Which gallery tab the Photos tab opens on. */
+@Composable
+internal fun GalleryPage(onBack: () -> Unit, contentPadding: PaddingValues) {
+    val prefs = LocalContext.current.graph.prefs
+    val scope = rememberCoroutineScope()
+    val start by prefs.galleryStart.collectAsState(null)
+
+    SettingsPageFrame(stringResource(R.string.settings_gallery), onBack, contentPadding) {
+        SettingsGroup {
+            ContentRow(0, 1, BordeauxIcons.Photos, stringResource(R.string.settings_gallery_start)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val names = GalleryFilter.entries.associateWith { galleryTabName(it) }
+                    SegmentedPillRow(
+                        GalleryFilter.entries, start ?: GalleryFilter.All, { names.getValue(it) }, { scope.launch { prefs.setGalleryStart(it) } },
+                        // Each as wide as its name: in a slab, four equal ones leave "Favourites" too little room.
+                        equalWidth = false,
+                    )
+                    Text(stringResource(R.string.settings_gallery_start_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** The name of a gallery tab, as on the tab itself. */
+@Composable
+internal fun galleryTabName(filter: GalleryFilter): String = stringResource(
+    when (filter) {
+        GalleryFilter.All -> R.string.gallery_all
+        GalleryFilter.Favourites -> R.string.gallery_favourites
+        GalleryFilter.Camera -> R.string.gallery_camera
+        GalleryFilter.Keeper -> R.string.gallery_keeper
+    },
+)
 
 /** The qualities on offer. 95 is the default: Instagram recompresses anyway, and below 92 the sky starts to band. */
 internal val Qualities = listOf(90, 92, 95, 98)

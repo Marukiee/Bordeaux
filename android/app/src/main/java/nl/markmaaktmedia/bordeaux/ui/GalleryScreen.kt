@@ -64,6 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -106,6 +107,8 @@ data class GalleryUi(
     val unreadable: Int = 0,
     /** Asked and said no to for good: only the app settings can turn it on now. */
     val blocked: Boolean = false,
+    /** Saved as they would be saved now: these get a tick. */
+    val saved: Set<Uri> = emptySet(),
 )
 
 class GalleryActions(
@@ -113,21 +116,28 @@ class GalleryActions(
     val openSettings: () -> Unit = {},
     val setFilter: (GalleryFilter) -> Unit = {},
     val toggle: (GalleryPhoto) -> Unit = {},
+    /** Into the editor on this photo, with the rest of the tab to go through. */
+    val open: (GalleryPhoto) -> Unit = {},
     val clear: () -> Unit = {},
     val next: () -> Unit = {},
     val systemPicker: () -> Unit = {},
 )
 
 /**
- * The Photos tab: the phone's photos in their real shape, chosen in the order tapped, and from there into the editor.
- * What is chosen here is the editor's strip, so going back to add a photo shows the rest still chosen. Android's Photo
- * Picker stays one tap away, for cloud photos and for when access is not given.
+ * The Photos tab: the phone's photos in their real shape. A tap opens the editor on a photo with the rest of the tab in
+ * its strip, so a whole tab of favourites can be gone through one by one (Mark, 2026-12-19); a long press starts
+ * choosing several to save together, in the order tapped. Android's Photo Picker stays one tap away, for cloud photos
+ * and for when access is not given.
  */
 @Composable
 fun GalleryScreen(
     chosen: List<Uri>,
     unreadable: Int,
+    saved: Set<Uri>,
+    /** The tab to start on, from Settings; null until it has been read. */
+    start: GalleryFilter?,
     thumbs: ThumbSource,
+    onOpen: (List<GalleryPhoto>, Uri) -> Unit,
     onToggle: (Uri) -> Unit,
     onClear: () -> Unit,
     onNext: () -> Unit,
@@ -138,7 +148,9 @@ fun GalleryScreen(
     val haptics = LocalHapticFeedback.current
     var access by remember { mutableStateOf(Gallery.access(context)) }
     var blocked by remember { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf(GalleryFilter.All) }
+    // Follows the setting until a tab is tapped; null for a moment while the setting is read, so no other tab flashes by.
+    var tapped by rememberSaveable { mutableStateOf<GalleryFilter?>(null) }
+    val filter = tapped ?: start
     var refresh by remember { mutableIntStateOf(0) }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -165,12 +177,12 @@ fun GalleryScreen(
             value = emptyList()
             return@produceState
         }
-        val chosenFilter = filter
+        val chosenFilter = filter ?: return@produceState
         value = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosenFilter) }.getOrDefault(emptyList()) }
     }
 
     GalleryContent(
-        ui = GalleryUi(access, filter, photos, chosen, unreadable = unreadable, blocked = blocked),
+        ui = GalleryUi(access, filter ?: GalleryFilter.All, photos.takeIf { filter != null }, chosen, unreadable = unreadable, blocked = blocked, saved = saved),
         thumbs = thumbs,
         actions = GalleryActions(
             ask = { ask.launch(Gallery.permissions) },
@@ -178,11 +190,12 @@ fun GalleryScreen(
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                 runCatching { context.startActivity(intent) }
             },
-            setFilter = { if (it != filter) filter = it },
+            setFilter = { if (it != filter) tapped = it },
             toggle = { photo ->
                 if (photo.uri in chosen || chosen.size < MainViewModel.MAX_PHOTOS) onToggle(photo.uri)
                 else haptics.performHapticFeedback(HapticFeedbackType.Reject)
             },
+            open = { photo -> photos?.let { onOpen(it, photo.uri) } },
             clear = onClear,
             next = onNext,
             systemPicker = onSystemPicker,
@@ -208,7 +221,7 @@ fun GalleryContent(ui: GalleryUi, thumbs: ThumbSource, actions: GalleryActions) 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.padding(horizontal = 20.dp)) {
-                ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.photos_subtitle))
+                ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.gallery_hint))
                 UpdateCard(Modifier.padding(top = 4.dp, bottom = 8.dp), style = bordeauxUpdateStyle())
                 if (ui.access != GalleryAccess.None) {
                     val names = mapOf(
@@ -303,7 +316,7 @@ private fun Grid(ui: GalleryUi, photos: List<GalleryPhoto>, thumbs: ThumbSource,
                     modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                 )
             }
-            items(rows, key = { photos[it.start].uri.toString() }) { row -> PhotoRow(row, photos, ui, thumbs, actions.toggle) }
+            items(rows, key = { photos[it.start].uri.toString() }) { row -> PhotoRow(row, photos, ui, thumbs, actions) }
             item(key = "system") {
                 SecondaryPillButton(
                     stringResource(R.string.gallery_system_picker), actions.systemPicker,
@@ -315,7 +328,7 @@ private fun Grid(ui: GalleryUi, photos: List<GalleryPhoto>, thumbs: ThumbSource,
 }
 
 @Composable
-private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi, thumbs: ThumbSource, onToggle: (GalleryPhoto) -> Unit) {
+private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi, thumbs: ThumbSource, actions: GalleryActions) {
     val density = LocalDensity.current
     Row(Modifier.fillMaxWidth().height(row.height.dp), horizontalArrangement = Arrangement.spacedBy(GAP.dp)) {
         for (i in row.start until row.end) {
@@ -328,10 +341,13 @@ private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi,
                 order = ui.chosen.indexOf(photo.uri),
                 selecting = ui.chosen.isNotEmpty(),
                 heart = ui.filter != GalleryFilter.Favourites && photo.favourite,
+                saved = photo.uri in ui.saved,
                 thumbs = thumbs,
                 widthPx = (px * ratio).toInt(),
                 heightPx = px,
-                onClick = { onToggle(photo) },
+                // While choosing, a tap chooses; otherwise it opens the photo, and a long press starts choosing.
+                onClick = { if (ui.chosen.isEmpty()) actions.open(photo) else actions.toggle(photo) },
+                onLongClick = { actions.toggle(photo) },
                 modifier = cell.fillMaxHeight(),
             )
         }
@@ -348,10 +364,12 @@ private fun Cell(
     order: Int,
     selecting: Boolean,
     heart: Boolean,
+    saved: Boolean,
     thumbs: ThumbSource,
     widthPx: Int,
     heightPx: Int,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
     val chosen = order >= 0
@@ -362,16 +380,19 @@ private fun Cell(
         if (value == null) value = thumbs.load(photo.uri, widthPx, heightPx)?.asImageBitmap()
     }
     val label = stringResource(if (photo.favourite) R.string.gallery_photo_favourite else R.string.gallery_photo)
+    val savedLabel = stringResource(R.string.gallery_saved)
     Box(modifier) {
         Box(
             Modifier.fillMaxSize()
-                .padding(inset)
-                .clip(RoundedCornerShape(corner))
+                // The spring overshoots a little when a tap is undone at once; below zero Compose throws, so it stops at 0.
+                .padding(inset.coerceAtLeast(0.dp))
+                .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .semantics { contentDescription = label; selected = chosen }
-                .bouncyClickable(onClick = onClick),
+                .semantics { contentDescription = label; selected = chosen; if (saved) stateDescription = savedLabel }
+                .bouncyClickable(onLongClick = onLongClick, onClick = onClick),
         ) {
             image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            if (saved) SavedTick(Modifier.align(Alignment.BottomEnd).padding(6.dp))
             if (heart) {
                 Box(
                     Modifier.align(Alignment.BottomStart).padding(6.dp).size(22.dp).background(Color.Black.copy(alpha = 0.32f), CircleShape),
@@ -395,6 +416,17 @@ private fun Cell(
                     .background(Color.Black.copy(alpha = 0.18f), CircleShape).border(2.dp, Color.White.copy(alpha = 0.9f), CircleShape),
             )
         }
+    }
+}
+
+/** Saved with what is set now: a white tick on the accent, small enough to leave the photo alone. */
+@Composable
+internal fun SavedTick(modifier: Modifier = Modifier, size: Dp = 22.dp) {
+    Box(
+        modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape).border(1.5.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(BordeauxIcons.Check, null, Modifier.size(size * 0.62f), tint = Color.White)
     }
 }
 

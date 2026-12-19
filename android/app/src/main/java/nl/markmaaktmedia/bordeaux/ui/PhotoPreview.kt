@@ -67,7 +67,7 @@ import kotlin.math.roundToInt
  * gain map makes of it in the file.
  */
 @Composable
-internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int) {
+internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int, failed: Boolean = false) {
     val resolver = LocalContext.current.contentResolver
     val large: Bitmap? by produceState<Bitmap?>(null, photo?.uri) {
         value = null
@@ -102,6 +102,12 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int)
             contentAlignment = Alignment.Center,
         ) {
             when {
+                failed && photo == null -> Text(
+                    stringResource(R.string.photos_unreadable_this),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(24.dp),
+                )
                 image == null || placements.isEmpty() -> PillSpinner()
                 placements.size == 1 -> Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { PlacedPhoto(image, placements[0], colour, glow = glow) }
                 else -> HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 8.dp) { page ->

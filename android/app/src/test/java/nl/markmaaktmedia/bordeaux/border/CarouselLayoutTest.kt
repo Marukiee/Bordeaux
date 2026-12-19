@@ -15,15 +15,6 @@ class CarouselLayoutTest {
         assertFalse(CarouselLayout.isPanorama(3000, 4000))
     }
 
-    @Test fun suggestedSlidesFollowTheWidth() {
-        assertEquals(3, CarouselLayout.suggested(pano.first, pano.second, Format.FourFive))
-        assertEquals(3, CarouselLayout.suggested(pano.first, pano.second, Format.Square))
-        assertEquals(2, CarouselLayout.suggested(1600, 1000, Format.Square))
-        assertEquals(6, CarouselLayout.suggested(6000, 1250, Format.FourFive))
-        // Original and Story are not carousel shapes; slides fall back to 4:5.
-        assertEquals(CarouselLayout.suggested(pano.first, pano.second, Format.FourFive), CarouselLayout.suggested(pano.first, pano.second, Format.Original))
-    }
-
     @Test fun theDecodedPhotoStaysWithinBounds() {
         for ((w, h) in listOf(1600 to 1000, 7872 to 2912, 20000 to 2000)) for (format in listOf(Format.FourFive, Format.Square)) {
             val max = CarouselLayout.maxSlides(w, h, format)

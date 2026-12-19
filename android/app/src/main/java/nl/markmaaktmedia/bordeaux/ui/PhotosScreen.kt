@@ -2,6 +2,7 @@ package nl.markmaaktmedia.bordeaux.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,13 +19,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +40,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +58,8 @@ import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
+import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
+import nl.markmaaktmedia.bordeaux.photo.ThumbSource
 import nl.markmaaktmedia.bordeaux.ui.components.BordeauxErrorDialog
 import nl.markmaaktmedia.bordeaux.ui.components.PillSpinner
 import nl.markmaaktmedia.bordeaux.ui.components.bleed
@@ -70,17 +78,21 @@ internal const val MIN_PREVIEW_RATIO = 0.8f
 internal const val MAX_PREVIEW_RATIO = 1.9f
 
 /**
- * Pick, adjust, save. The photo on screen is shown as it will be saved; a panorama can become a carousel. Save does
- * the photo on screen, Save all every photo in the strip with the same settings.
+ * Adjust and save, one photo at a time. The photo on screen is shown as it will be saved; a panorama can become a
+ * carousel. The strip is the gallery tab it was opened from, or what was chosen there: then Save all saves those,
+ * each with what was set for it. A tick marks what was saved with the settings as they are now.
  */
 @Composable
 fun PhotosScreen(
     state: PhotosState,
     settings: ExportSettings,
+    saved: Set<Uri>,
+    thumbs: ThumbSource,
     actions: PhotosActions,
     contentPadding: PaddingValues,
 ) {
     val current = state.current
+    val at = state.at
     // Real HDR on the phone's screen only while an HDR photo is on it; the rest of the app stays in the normal mode.
     HdrWindow(enabled = current?.hdr == true)
 
@@ -89,17 +101,17 @@ fun PhotosScreen(
     // The defaults with the width being dragged; Save all works out each photo's own HDR from these.
     val base = settings.copy(fraction = fraction)
     // What the photo on screen is saved with: the same, with its own HDR strength and glow where it has them.
-    val live = state.settingsFor(current, base)
-    val slides = current?.let { state.slidesOf(it) } ?: 0
+    val live = state.settingsFor(at, base)
+    val slides = at?.let { state.slidesOf(it) } ?: 0
     val carousel = slides >= CarouselLayout.MIN_SLIDES
     val working = state.export is ExportState.Working
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.photos_subtitle), onBack = actions.back) }
         // Only on the way out, after the last photo went: then the gallery is already taking over.
-        if (state.photos.isNotEmpty() || state.loading > 0) {
-            item { Preview(current, live, slides) }
-            item { Strip(state, actions.select, actions.pick) }
+        if (state.strip.isNotEmpty()) {
+            item { Preview(current, live, slides, failed = at in state.failed) }
+            item { Strip(state, saved, thumbs, actions.select, actions.pick) }
             if (state.unreadable > 0) item {
                 Text(
                     pluralStringResource(R.plurals.photos_unreadable, state.unreadable, state.unreadable),
@@ -124,7 +136,7 @@ fun PhotosScreen(
                     actions = actions,
                 )
             }
-            if (current != null) item(key = "save") { SaveArea(state, current, base, actions) }
+            if (current != null) item(key = "save") { SaveArea(state, current, base, current.uri in saved, actions) }
             item { NextStepNote() }
         }
     }
@@ -146,8 +158,10 @@ class PhotosActions(
     /** More photos: back to the gallery, with the ones in the strip still chosen. */
     val pick: () -> Unit = {},
     val back: () -> Unit = {},
-    val select: (Int) -> Unit = {},
-    val remove: (Int) -> Unit = {},
+    /** Puts this photo of the strip on screen. */
+    val select: (Uri) -> Unit = {},
+    /** Takes the photo on screen out of what was chosen. */
+    val remove: () -> Unit = {},
     val clear: () -> Unit = {},
     val setFraction: (Float) -> Unit = {},
     val setColour: (Int) -> Unit = {},
@@ -165,41 +179,73 @@ class PhotosActions(
 )
 
 @Composable
-private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Unit) {
+private fun Strip(state: PhotosState, saved: Set<Uri>, thumbs: ThumbSource, onSelect: (Uri) -> Unit, onPick: () -> Unit) {
+    val strip = state.strip
+    val shapes = remember(state.folder) { state.folder.associateBy { it.uri } }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (strip.indexOf(state.at) - 1).coerceAtLeast(0))
+    // The photo on screen stays in view, also when it was put there from elsewhere.
+    LaunchedEffect(state.at) {
+        val i = strip.indexOf(state.at)
+        if (i >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 }) list.animateScrollToItem((i - 1).coerceAtLeast(0))
+    }
     // Out to the edges of the screen, so photos scroll away under them instead of stopping at the page margin.
-    LazyRow(Modifier.bleed(StripBleed), contentPadding = PaddingValues(horizontal = StripBleed), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(state.photos, key = { _, p -> p.uri.toString() }) { index, photo ->
-            val selected = index == state.selected
-            val ring by animateColorAsState(
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-                BordeauxMotion.colourSpec(), label = "ring",
-            )
+    LazyRow(Modifier.bleed(StripBleed), state = list, contentPadding = PaddingValues(horizontal = StripBleed), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(strip, key = { it.toString() }) { uri ->
+            val photo = state.read[uri]
+            val shape = shapes[uri]
             // In its own shape, like the gallery, within limits so a panorama does not push the rest off the screen.
-            val ratio = (photo.width.toFloat() / photo.height.coerceAtLeast(1)).coerceIn(0.6f, 2.4f)
-            Box(
-                Modifier.height(76.dp).width(76.dp * ratio).clip(TileShape).border(3.dp, ring, TileShape).background(MaterialTheme.colorScheme.surfaceContainer)
-                    .bouncyClickable { onSelect(index) },
-            ) {
-                photo.thumb?.let { bitmap ->
-                    val image = remember(bitmap) { bitmap.asImageBitmap() }
-                    Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                }
-                if (photo.hdr) HdrMark(Modifier.align(Alignment.BottomStart).padding(start = 7.dp, bottom = 5.dp))
-            }
+            val ratio = when {
+                photo != null -> photo.aspect
+                shape != null -> shape.ratio
+                else -> 1f
+            }.coerceIn(0.6f, 2.4f)
+            StripTile(uri, ratio, photo, uri == state.at, uri in saved, waiting = photo == null && shape == null, thumbs) { onSelect(uri) }
         }
-        items(state.loading) {
-            Box(Modifier.size(76.dp).clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
-                PillSpinner(size = 28.dp)
-            }
-        }
-        if (state.photos.size + state.loading < MainViewModel.MAX_PHOTOS) item {
+        if (state.batch && strip.size < MainViewModel.MAX_PHOTOS) item(key = "add") {
             Box(
-                Modifier.size(76.dp).clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).bouncyClickable(onClick = onPick),
+                Modifier.size(StripHeight).clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).bouncyClickable(onClick = onPick),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(BordeauxIcons.Add, stringResource(R.string.photos_add), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+private val StripHeight = 76.dp
+
+@Composable
+private fun StripTile(
+    uri: Uri,
+    ratio: Float,
+    photo: PickedPhoto?,
+    selected: Boolean,
+    saved: Boolean,
+    /** Chosen and still being read, with no shape to show yet. */
+    waiting: Boolean,
+    thumbs: ThumbSource,
+    onClick: () -> Unit,
+) {
+    val ring by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+        BordeauxMotion.colourSpec(), label = "ring",
+    )
+    val density = LocalDensity.current
+    val px = with(density) { StripHeight.roundToPx() }
+    // A chosen photo brings its own small copy, with the gain map; going through a tab the gallery's thumbnail does.
+    val own = photo?.thumb
+    val image: ImageBitmap? by produceState(own?.asImageBitmap() ?: thumbs.cached(uri)?.asImageBitmap(), uri, own) {
+        if (value == null && !waiting) value = thumbs.load(uri, (px * ratio).toInt(), px)?.asImageBitmap()
+    }
+    Box(
+        Modifier.height(StripHeight).width(StripHeight * ratio).clip(TileShape).border(3.dp, ring, TileShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer).bouncyClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (image == null && waiting) PillSpinner(size = 28.dp)
+        if (photo?.hdr == true) HdrMark(Modifier.align(Alignment.BottomStart).padding(start = 7.dp, bottom = 5.dp))
+        if (saved) SavedTick(Modifier.align(Alignment.TopEnd).padding(5.dp), size = 18.dp)
     }
 }
 

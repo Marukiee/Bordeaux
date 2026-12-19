@@ -148,6 +148,13 @@
     <string name="gallery_none_keeper">Niets uit Keeper</string>
     <string name="gallery_none_keeper_body">Keeper zet de foto\'s die je koos in Pictures/Keeper. Daar staat nog niets.</string>
     <string name="gallery_show_all">Alle foto\'s tonen</string>
+    <string name="gallery_hint">Tik op een foto om hem te bewerken, houd vast om er meer te kiezen</string>
+    <string name="gallery_saved">Opgeslagen met deze instellingen</string>
+    <string name="photos_unreadable_this">Android kon deze foto niet lezen.</string>
+    <string name="settings_gallery">Galerij</string>
+    <string name="settings_gallery_start">Opent op</string>
+    <string name="settings_gallery_start_sub">Het tabblad dat de galerij laat zien als Bordeaux start.</string>
+    <string name="settings_gallery_summary">Opent op %1$s</string>
 
     <!-- HDR per photo, with the defaults in Settings -->
     <string name="hdr_title">HDR van deze foto</string>

@@ -1,7 +1,6 @@
 package nl.markmaaktmedia.bordeaux.border
 
 import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** How a panorama fills its slides. */
@@ -43,13 +42,6 @@ object CarouselLayout {
     const val MAX_PHOTO_PIXELS = 64_000_000L
 
     fun isPanorama(width: Int, height: Int): Boolean = width >= height * PANORAMA_RATIO
-
-    /** As many slides as the photo is wide: a 2.7:1 panorama in 4:5 slides makes 3. */
-    fun suggested(width: Int, height: Int, format: Format): Int {
-        val r = format.forSlides.ratio!!.toDouble()
-        val n = (width.toDouble() / height / r).roundToInt()
-        return n.coerceIn(MIN_SLIDES, maxSlides(width, height, format))
-    }
 
     /** The most slides this photo can be cut into without decoding it larger than [MAX_PHOTO_PIXELS]. */
     fun maxSlides(width: Int, height: Int, format: Format): Int {

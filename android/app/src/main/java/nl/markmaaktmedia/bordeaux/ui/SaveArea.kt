@@ -47,13 +47,13 @@ import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
  * photos, the settings and the slide counts are still the ones it was made with.
  */
 @Composable
-internal fun SaveArea(state: PhotosState, photo: PickedPhoto, settings: ExportSettings, actions: PhotosActions) {
+internal fun SaveArea(state: PhotosState, photo: PickedPhoto, settings: ExportSettings, saved: Boolean, actions: PhotosActions) {
     val export = state.export
     val working = export as? ExportState.Working
     val one = state.job(listOf(photo), settings)
     val all = state.job(state.photos, settings)
     val done = (export as? ExportState.Done)?.takeIf { it.job == one || (state.photos.size > 1 && it.job == all) }
-    val slides = state.slidesOf(photo)
+    val slides = state.slidesOf(photo.uri)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedContent(working != null, transitionSpec = { fadeIn(BordeauxMotion.fadeSpec()) togetherWith fadeOut(BordeauxMotion.fadeSpec()) }, label = "save") { busy ->
@@ -78,11 +78,20 @@ internal fun SaveArea(state: PhotosState, photo: PickedPhoto, settings: ExportSe
                 }
             }
         }
-        // In the same column as Save, at the same distance, and greyed out while saving.
-        val busy = working != null
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryPillButton(stringResource(R.string.photos_remove), { actions.remove(state.selected) }, Modifier.weight(1f), icon = BordeauxIcons.Delete, enabled = !busy)
-            SecondaryPillButton(stringResource(R.string.photos_clear), actions.clear, Modifier.weight(1f), icon = BordeauxIcons.Close, enabled = !busy)
+        // Saved before, and nothing that changes the file has changed since: says so, until something does.
+        AnimatedVisibility(saved && done == null && working == null, enter = fadeIn(BordeauxMotion.fadeSpec()) + expandVertically(), exit = fadeOut(BordeauxMotion.fadeSpec()) + shrinkVertically()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SavedTick(size = 18.dp)
+                Text(stringResource(R.string.gallery_saved), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        // Only for what was chosen: in the same column as Save, at the same distance, and greyed out while saving.
+        if (state.batch) {
+            val busy = working != null
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryPillButton(stringResource(R.string.photos_remove), actions.remove, Modifier.weight(1f), icon = BordeauxIcons.Delete, enabled = !busy)
+                SecondaryPillButton(stringResource(R.string.photos_clear), actions.clear, Modifier.weight(1f), icon = BordeauxIcons.Close, enabled = !busy)
+            }
         }
         AnimatedVisibility(done != null, enter = fadeIn(BordeauxMotion.fadeSpec()) + expandVertically(), exit = fadeOut(BordeauxMotion.fadeSpec()) + shrinkVertically()) {
             // Keeps the last result on screen while it animates away.

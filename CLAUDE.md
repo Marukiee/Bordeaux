@@ -139,3 +139,11 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 - 2026-12-19: HDR-sterkte en felheid van de rand per foto, met de standaard in Instellingen, Export. Wijkt een foto af,
   dan staat er "Standaard X%" naast de schuif, en een tik zet hem terug. De oude schakelaar "Felle rand" (`bright_border`)
   telt als 100% tot er een eigen standaard is opgeslagen.
+- 2026-12-19: Mark wil al zijn favorieten een voor een bewerken. Een tik in de galerij opent de editor op die foto met
+  de rest van het tabblad in de strip (`PhotosState.folder`, alleen de foto op het scherm wordt ingelezen); lang drukken
+  begint met kiezen, en "Verder" opent de keuze met "Alle opslaan" (`batch`). Wat per foto is ingesteld (HDR, felheid,
+  slides) staat in `filesDir/edits.json` (`PhotoEditStore`, op uri). Na opslaan krijgt de foto een vinkje zolang
+  `ExportMark` (alles wat het bestand bepaalt) gelijk is; een andere instelling haalt het weg. Het tabblad waarop de
+  galerij opent staat in Instellingen, Galerij (`gallery_start`). Terugvegen gaat zoals in MarkMySteps (`SlideHost`,
+  overgenomen uit diens `SettingsForms.kt`): de editor en de instellingenpagina's volgen de duim. Carrousel begint op 2
+  slides. Crash bij snel aan-uit tikken: de veer van de marge schoot onder nul, nu begrensd op 0.

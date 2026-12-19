@@ -63,7 +63,8 @@ internal fun PanoramaControls(photo: PickedPhoto, slides: Int, settings: ExportS
             ContentRow(0, rows, BordeauxIcons.Carousel, stringResource(R.string.panorama_post_as)) {
                 val names = mapOf(false to stringResource(R.string.panorama_single), true to stringResource(R.string.panorama_carousel))
                 SegmentedPillRow(listOf(false, true), carousel, { names.getValue(it) }, { on ->
-                    actions.setSlides(if (on) CarouselLayout.suggested(photo.width, photo.height, settings.format) else 0)
+                    // Two to start with, also for a very wide xpan (Mark, 2026-12-19): more is a tap on + away.
+                    actions.setSlides(if (on) CarouselLayout.MIN_SLIDES else 0)
                 }, equalWidth = true)
             }
             if (carousel) {

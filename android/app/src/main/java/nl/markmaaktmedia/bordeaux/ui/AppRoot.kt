@@ -1,15 +1,12 @@
 package nl.markmaaktmedia.bordeaux.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,9 +40,9 @@ import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.photo.MediaThumbs
 import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
 import nl.markmaaktmedia.bordeaux.ui.components.NavItem
+import nl.markmaaktmedia.bordeaux.ui.components.SlideHost
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
-import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
 
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
@@ -65,12 +62,14 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // Photos shared from another app open on the Photos tab, whichever tab was open.
     LaunchedEffect(vm) { vm.openEditor.collect { tab = 0; page = null } }
     // The gallery's filter and place in the list survive a trip to Settings.
-    val saved = rememberSaveableStateHolder()
+    val holder = rememberSaveableStateHolder()
 
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
 
     val settings by vm.settings.collectAsState()
+    val saved by vm.saved.collectAsState()
+    val start by remember(context) { context.graph.prefs.galleryStart }.collectAsState(null)
     val actions = remember(vm) {
         PhotosActions(
             pick = { vm.edit(false) },
@@ -93,48 +92,49 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         )
     }
 
-    val pageBack: () -> Unit = { page = null }
-    BackHandler(enabled = tab == 1 && page != null) { pageBack() }
-    BackHandler(enabled = tab == 0 && state.editing) { vm.edit(false) }
-
     val items = listOf(
         NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
         NavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
     )
     val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
+    val motion = MaterialTheme.motionScheme
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+        // Between the tabs a fade-through, as in MarkMySteps. Within a tab a page slides over the one it came from, and
+        // the back gesture pulls it away under the thumb (SlideHost).
         AnimatedContent(
-            targetState = tab to (if (tab == 1) page else null),
-            transitionSpec = { (slideInVertically { it / 12 } + fadeIn()) togetherWith fadeOut() },
-            label = "screen",
-        ) { (currentTab, currentPage) ->
-            when {
-                currentTab == 0 -> saved.SaveableStateProvider("photos") {
-                    // The editor lies over the gallery like a page on top, so the gallery keeps its place underneath.
-                    Box(Modifier.fillMaxSize()) {
-                        GalleryScreen(
-                            chosen = state.chosen,
-                            unreadable = state.unreadable,
-                            thumbs = thumbs,
-                            onToggle = vm::toggle,
-                            onClear = vm::clear,
-                            onNext = { vm.edit(true) },
-                            onSystemPicker = openSystemPicker,
-                        )
-                        AnimatedVisibility(
-                            state.editing,
-                            enter = slideInVertically(BordeauxMotion.spatial()) { it / 12 } + fadeIn(BordeauxMotion.fadeSpec()),
-                            exit = slideOutVertically(BordeauxMotion.spatial()) { it / 12 } + fadeOut(BordeauxMotion.fadeSpec()),
-                        ) {
-                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                                PhotosScreen(state, settings, actions, padding)
-                            }
-                        }
-                    }
+            targetState = tab,
+            transitionSpec = { (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f)) togetherWith fadeOut(motion.fastEffectsSpec()) },
+            label = "tab",
+        ) { currentTab ->
+            when (currentTab) {
+                0 -> holder.SaveableStateProvider("photos") {
+                    SlideHost(
+                        open = if (state.editing) Unit else null,
+                        onClose = { vm.edit(false) },
+                        base = {
+                            GalleryScreen(
+                                chosen = state.chosen,
+                                unreadable = state.unreadable,
+                                saved = saved,
+                                start = start,
+                                thumbs = thumbs,
+                                onOpen = vm::open,
+                                onToggle = vm::toggle,
+                                onClear = vm::clear,
+                                onNext = { vm.edit(true) },
+                                onSystemPicker = openSystemPicker,
+                            )
+                        },
+                        over = { PhotosScreen(state, settings, saved, thumbs, actions, padding) },
+                    )
                 }
-                currentPage != null -> SettingsPageScreen(currentPage, { page = it }, pageBack, padding)
-                else -> SettingsScreen({ page = it }, padding)
+                else -> SlideHost(
+                    open = page,
+                    onClose = { page = null },
+                    base = { SettingsScreen({ page = it }, padding) },
+                    over = { SettingsPageScreen(it, { page = it }, { page = null }, padding) },
+                )
             }
         }
         FloatingNavBar(

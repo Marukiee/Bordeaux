@@ -155,6 +155,13 @@
     <string name="gallery_none_keeper">Nothing from Keeper</string>
     <string name="gallery_none_keeper_body">Keeper puts the photos you chose in Pictures/Keeper. There is nothing there yet.</string>
     <string name="gallery_show_all">Show all photos</string>
+    <string name="gallery_hint">Tap a photo to edit it, hold to choose several</string>
+    <string name="gallery_saved">Saved with these settings</string>
+    <string name="photos_unreadable_this">Android could not read this photo.</string>
+    <string name="settings_gallery">Gallery</string>
+    <string name="settings_gallery_start">Opens on</string>
+    <string name="settings_gallery_start_sub">The tab the gallery shows when Bordeaux starts.</string>
+    <string name="settings_gallery_summary">Opens on %1$s</string>
 
     <!-- HDR per photo, with the defaults in Settings -->
     <string name="badge_sdr" translatable="false">SDR</string>

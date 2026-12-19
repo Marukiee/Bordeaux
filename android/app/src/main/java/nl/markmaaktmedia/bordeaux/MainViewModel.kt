@@ -6,12 +6,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -25,74 +32,94 @@ import nl.markmaaktmedia.bordeaux.border.Exporter
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
+import nl.markmaaktmedia.bordeaux.data.ExportMark
+import nl.markmaaktmedia.bordeaux.data.PhotoEdit
+import nl.markmaaktmedia.bordeaux.data.PhotoEditStore
+import nl.markmaaktmedia.bordeaux.photo.GalleryPhoto
 import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import nl.markmaaktmedia.bordeaux.photo.Probe
+import java.io.File
 
 data class PhotosState(
-    /** Everything chosen, in the order it was tapped: the photos below and those still being read. */
+    /** Chosen in the gallery to save together, in the order tapped. */
     val chosen: List<Uri> = emptyList(),
-    val photos: List<PickedPhoto> = emptyList(),
-    val selected: Int = 0,
-    /** How many of the last pick Android could not read. */
+    /** How many of the last ones chosen Android could not read. */
     val unreadable: Int = 0,
-    /** Panoramas cut into a carousel, with their number of slides. A photo that is not here is saved as one file. */
-    val slides: Map<Uri, Int> = emptyMap(),
-    /** HDR strength and border glow chosen for one photo. What is not here follows the defaults in Settings. */
-    val hdr: Map<Uri, HdrChoice> = emptyMap(),
-    val export: ExportState = ExportState.Idle,
-    /** The editor is open. Otherwise the Photos tab is the gallery, where the photos are chosen. */
+    /** The editor is open. Otherwise the Photos tab is the gallery. */
     val editing: Boolean = false,
+    /**
+     * The editor goes through what was chosen, with Save all. Otherwise it goes through the gallery tab it was opened
+     * from ([folder]), one photo at a time.
+     */
+    val batch: Boolean = false,
+    /** The gallery tab the editor was opened from, in its order. */
+    val folder: List<GalleryPhoto> = emptyList(),
+    /** The photo on screen. */
+    val at: Uri? = null,
+    /** Photos read so far: their size, gain map and, for what was chosen, a small copy. */
+    val read: Map<Uri, PickedPhoto> = emptyMap(),
+    /** Opened in the editor but not readable. */
+    val failed: Set<Uri> = emptySet(),
+    /** What was chosen for each photo, kept between sessions. */
+    val edits: Map<Uri, PhotoEdit> = emptyMap(),
+    val export: ExportState = ExportState.Idle,
 ) {
+    /** The editor's strip. */
+    val strip: List<Uri> get() = if (batch) chosen else folder.map { it.uri }
+
+    /** What Save all saves: everything chosen that has been read, in the order tapped. Nothing outside a batch. */
+    val photos: List<PickedPhoto> get() = if (batch) chosen.mapNotNull { read[it] } else emptyList()
+
     /** Chosen but still being read; the strip shows a place for each. */
-    val loading: Int get() = photos.mapTo(HashSet()) { it.uri }.let { read -> chosen.count { it !in read } }
+    val loading: Int get() = if (batch) chosen.count { it !in read } else 0
 
-    val current: PickedPhoto? get() = photos.getOrNull(selected)
+    val current: PickedPhoto? get() = at?.let { read[it] }
 
-    fun slidesOf(photo: PickedPhoto): Int = slides[photo.uri] ?: 0
+    fun slidesOf(uri: Uri): Int = edits[uri]?.slides ?: 0
 
     /** [defaults] with this photo's own HDR strength and border glow, where it has them. */
-    fun settingsFor(photo: PickedPhoto?, defaults: ExportSettings): ExportSettings =
-        photo?.let { hdr[it.uri] }?.applyTo(defaults) ?: defaults
+    fun settingsFor(uri: Uri?, defaults: ExportSettings): ExportSettings = uri?.let { edits[it] }?.applyTo(defaults) ?: defaults
 
-    /** One chosen photo read, or null when Android could not read it. It takes its place in the order of tapping. */
+    /** One photo read, or null when Android could not read it. One that was chosen drops out of the choice. */
     fun read(uri: Uri, photo: PickedPhoto?): PhotosState {
-        // Taken out again while it was being read.
-        if (uri !in chosen) return this
-        if (photo == null) {
-            val left = chosen - uri
-            return copy(chosen = left, unreadable = unreadable + 1, editing = editing && left.isNotEmpty())
-        }
-        val on = current?.uri
-        val read = (photos + photo).sortedBy { chosen.indexOf(it.uri) }
-        return copy(photos = read, selected = read.indexOfFirst { it.uri == on }.coerceAtLeast(0))
+        if (photo != null) return copy(read = read + (uri to photo), failed = failed - uri)
+        if (uri !in chosen) return copy(failed = failed + uri)
+        val left = chosen - uri
+        val gone = batch && left.isEmpty()
+        return copy(
+            chosen = left,
+            unreadable = unreadable + 1,
+            failed = failed + uri,
+            at = if (batch && at == uri) left.firstOrNull() else at,
+            editing = editing && !gone,
+        )
     }
 
-    /** Takes a photo out of the strip. With none left the gallery comes back. */
+    /** Takes a photo out of what was chosen. In a batch with none left the gallery comes back. What was set for it stays. */
     fun without(uri: Uri): PhotosState {
-        val on = current?.uri
-        val left = photos.filter { it.uri != uri }
-        val stillChosen = chosen - uri
-        val at = left.indexOfFirst { it.uri == on }
-        return copy(
-            chosen = stillChosen,
-            photos = left,
-            // The photo on screen stays; when it was the one taken out, the next one moves into its place.
-            selected = if (at >= 0) at else selected.coerceAtMost((left.size - 1).coerceAtLeast(0)),
-            slides = slides - uri,
-            hdr = hdr - uri,
-            editing = editing && stillChosen.isNotEmpty(),
-        )
+        val i = chosen.indexOf(uri)
+        if (i < 0) return this
+        val left = chosen - uri
+        // The photo on screen stays; when it was the one taken out, the next one moves into its place.
+        val next = if (batch && at == uri) left.getOrNull(i.coerceAtMost(left.size - 1)) else at
+        return copy(chosen = left, at = next, editing = editing && !(batch && left.isEmpty()))
+    }
+
+    /** [uri]'s edit after [change]; one with nothing left in it goes. */
+    fun edited(uri: Uri, change: (PhotoEdit) -> PhotoEdit): PhotosState {
+        val next = change(edits[uri] ?: PhotoEdit())
+        return copy(edits = if (next.isEmpty) edits - uri else edits + (uri to next))
     }
 
     /** What saving [photos] with [settings] would be, to compare with what was saved. */
     fun job(photos: List<PickedPhoto>, settings: ExportSettings) = ExportJob(
-        photos.map { it.uri }, settings, photos.associate { it.uri to slidesOf(it) },
-        photos.associate { it.uri to settingsFor(it, settings).let { s -> HdrChoice(s.hdrStrength, s.look.glow) } },
+        photos.map { it.uri }, settings, photos.associate { it.uri to slidesOf(it.uri) },
+        photos.associate { it.uri to settingsFor(it.uri, settings).let { s -> HdrChoice(s.hdrStrength, s.look.glow) } },
     )
 }
 
-/** A photo's own HDR strength and border glow (0 to 1); null follows the default. */
+/** The HDR strength and border glow one photo is saved with (0 to 1); null follows the settings. */
 data class HdrChoice(val strength: Float? = null, val glow: Float? = null) {
     fun applyTo(d: ExportSettings) = d.copy(hdrStrength = strength ?: d.hdrStrength, look = d.look.copy(glow = glow ?: d.look.glow))
 }
@@ -114,14 +141,21 @@ sealed interface ExportState {
     data class Failed(val message: String) : ExportState
 }
 
+@OptIn(FlowPreview::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.graph.prefs
+    private val store = PhotoEditStore(File(app.filesDir, "edits.json"))
 
     /** The export settings as saved; the screen shows and edits these. */
     val settings: StateFlow<ExportSettings> = prefs.export.stateIn(viewModelScope, SharingStarted.Eagerly, ExportSettings())
 
     private val _state = MutableStateFlow(PhotosState())
     val state: StateFlow<PhotosState> = _state.asStateFlow()
+
+    /** The photos with a tick: saved, and nothing that changes the file has changed since. */
+    val saved: StateFlow<Set<Uri>> = combine(_state.map { it.edits }.distinctUntilChanged(), settings) { edits, s ->
+        edits.filterValues { it.isSaved(s) }.keys
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     // Two at a time: a 200 MP photo decodes to a small thumbnail, but the decoder still holds the source while it works.
     private val io = Dispatchers.IO.limitedParallelism(2)
@@ -131,57 +165,102 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Photos came in from outside the gallery, from Android's picker or a share: the Photos tab shows them. */
     val openEditor: Flow<Unit> = opened.receiveAsFlow()
 
+    init {
+        viewModelScope.launch {
+            val kept = withContext(Dispatchers.IO) { store.load() }
+            // Anything set while the file was read wins over what was in it.
+            _state.update { it.copy(edits = kept + it.edits) }
+            // Only once read, or an empty map would be written over it. A drag writes once, after it stops.
+            _state.map { it.edits }.distinctUntilChanged().drop(1).debounce(300).collect { edits ->
+                withContext(Dispatchers.IO + NonCancellable) { runCatching { store.save(edits) } }
+            }
+        }
+    }
+
     /** Adds what Android's picker or a share brought, in that order, and opens the editor on them. */
     fun add(uris: List<Uri>) {
+        val first = uris.firstOrNull { it !in _state.value.chosen } ?: uris.firstOrNull()
         choose(uris, newPick = true)
         if (_state.value.chosen.isEmpty()) return
-        _state.update { it.copy(editing = true) }
+        _state.update { it.copy(editing = true, batch = true, at = first?.takeIf { u -> u in it.chosen } ?: it.chosen.first()) }
         opened.trySend(Unit)
     }
 
-    /** A tap in the gallery: chooses the photo, or takes it out again. */
+    /** A tap while choosing, or a long press: chooses the photo to save with others, or takes it out again. */
     fun toggle(uri: Uri) {
         val s = _state.value
         if (uri in s.chosen) take(uri) else choose(listOf(uri), newPick = s.loading == 0)
     }
 
+    /** A tap in the gallery: the editor on that photo, with the rest of [folder] in the strip to go through. */
+    fun open(folder: List<GalleryPhoto>, uri: Uri) {
+        _state.update { it.copy(editing = true, batch = false, folder = folder, at = uri) }
+        readIfNeeded(uri)
+    }
+
     /** Opens the editor on what was chosen, or goes back to the gallery. */
     fun edit(on: Boolean) = _state.update {
-        it.copy(editing = on && it.chosen.isNotEmpty(), unreadable = if (on) it.unreadable else 0)
+        if (on && it.chosen.isNotEmpty()) {
+            it.copy(editing = true, batch = true, at = it.at?.takeIf { u -> u in it.chosen } ?: it.chosen.first())
+        } else {
+            it.copy(editing = false, unreadable = if (on) it.unreadable else 0)
+        }
     }
 
     /**
-     * Reads [uris] that are not chosen yet, up to [MAX_PHOTOS]. Each comes in on its own and takes its place in the
-     * order of tapping, so the strip fills while the rest is still being read.
+     * Reads [uris] that are not chosen yet, up to [MAX_PHOTOS]. Each comes in on its own, so the strip fills while the
+     * rest is still being read.
      */
     private fun choose(uris: List<Uri>, newPick: Boolean) {
         val s = _state.value
         val fresh = uris.distinct().filter { it !in s.chosen }.take((MAX_PHOTOS - s.chosen.size).coerceAtLeast(0))
         if (fresh.isEmpty()) return
         _state.update { it.copy(chosen = it.chosen + fresh, unreadable = if (newPick) 0 else it.unreadable) }
+        // A photo read for the editor before has no small copy; one that is chosen needs it for the strip.
+        for (uri in fresh) if (s.read[uri]?.thumb == null) probe(uri, keepThumb = true)
+    }
+
+    /** Reads the photo on screen when it has not been. Its neighbours wait until they are opened. */
+    private fun readIfNeeded(uri: Uri) {
+        if (uri !in _state.value.read) probe(uri, keepThumb = false)
+    }
+
+    private fun probe(uri: Uri, keepThumb: Boolean) {
         val resolver = getApplication<Application>().contentResolver
-        for (uri in fresh) viewModelScope.launch {
+        viewModelScope.launch {
             val probe = withContext(io) { PhotoProbe.probe(resolver, uri) }
-            _state.update { it.read(uri, (probe as? Probe.Ok)?.photo) }
+            val found = (probe as? Probe.Ok)?.photo
+            // Going through a whole tab, a small copy of every photo would add up; the strip has the gallery's own.
+            val photo = if (keepThumb || found == null) found else found.copy(thumb = null).also { found.thumb?.recycle() }
+            _state.update { it.read(uri, photo) }
         }
     }
 
-    fun select(index: Int) = _state.update { it.copy(selected = index.coerceIn(0, (it.photos.size - 1).coerceAtLeast(0))) }
+    /** Puts the photo [uri] of the strip on screen. */
+    fun select(uri: Uri) {
+        if (uri !in _state.value.strip) return
+        _state.update { it.copy(at = uri) }
+        readIfNeeded(uri)
+    }
 
-    fun remove(index: Int) {
-        _state.value.photos.getOrNull(index)?.let { take(it.uri) }
+    /** Takes the photo on screen out of what was chosen. */
+    fun remove() {
+        _state.value.at?.let { take(it) }
     }
 
     private fun take(uri: Uri) = _state.update { it.without(uri) }
 
-    /** Cuts the current panorama into [count] slides, or keeps it one photo with 0. */
+    /** Cuts the current panorama into [count] slides, or keeps it one photo with 0. Kept for this photo. */
     fun setSlides(count: Int) = _state.update { s ->
         val photo = s.current ?: return@update s
         val max = CarouselLayout.maxSlides(photo.width, photo.height, settings.value.format)
-        s.copy(slides = if (count < CarouselLayout.MIN_SLIDES) s.slides - photo.uri else s.slides + (photo.uri to count.coerceAtMost(max)))
+        s.edited(photo.uri) { it.copy(slides = if (count < CarouselLayout.MIN_SLIDES) 0 else count.coerceAtMost(max)) }
     }
 
-    fun clear() = _state.update { PhotosState() }
+    /** Nothing chosen any more. A batch in the editor goes with it; going through a tab carries on. */
+    fun clear() = _state.update {
+        it.copy(chosen = emptyList(), unreadable = 0, editing = it.editing && !it.batch, export = if (it.batch) ExportState.Idle else it.export)
+    }
 
     /** The HDR strength of the photo on screen; the default again is no choice of its own. */
     fun setStrength(v: Float) = own { it.copy(strength = v.takeIf { v != settings.value.hdrStrength }) }
@@ -189,10 +268,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** How bright the border of the photo on screen is on an HDR screen; the default again is no choice of its own. */
     fun setGlow(v: Float) = own { it.copy(glow = v.takeIf { v != settings.value.look.glow }) }
 
-    private fun own(change: (HdrChoice) -> HdrChoice) = _state.update { s ->
-        val uri = s.current?.uri ?: return@update s
-        val next = change(s.hdr[uri] ?: HdrChoice())
-        s.copy(hdr = if (next == HdrChoice()) s.hdr - uri else s.hdr + (uri to next))
+    private fun own(change: (PhotoEdit) -> PhotoEdit) = _state.update { s ->
+        val uri = s.at ?: return@update s
+        s.edited(uri, change)
     }
 
     fun setDefaultStrength(v: Float) = viewModelScope.launch { prefs.setHdrStrength(v) }
@@ -211,7 +289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         run(listOf(photo))
     }
 
-    /** Saves every photo in the strip with the same settings; panoramas as their carousel when one was chosen. */
+    /** Saves every chosen photo, each with what was set for it; panoramas as their carousel when one was chosen. */
     fun exportAll() = run(_state.value.photos)
 
     private fun run(photos: List<PickedPhoto>) {
@@ -223,10 +301,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val results = ArrayList<Exported>()
             val outcome = try {
                 photos.forEachIndexed { i, photo ->
-                    results += withContext(Dispatchers.Default) {
-                        Exporter.export(app, photo.uri, photo.width, photo.height, job.settingsOf(photo.uri), job.slides[photo.uri] ?: 0)
-                    }
-                    _state.update { it.copy(export = ExportState.Working(job, i + 1)) }
+                    val settings = job.settingsOf(photo.uri)
+                    val slides = job.slides[photo.uri] ?: 0
+                    results += withContext(Dispatchers.Default) { Exporter.export(app, photo.uri, photo.width, photo.height, settings, slides) }
+                    // Its tick: saved like this. It goes again when something that changes the file is changed.
+                    val mark = ExportMark.of(settings, slides, photo.hdr)
+                    _state.update { s -> s.edited(photo.uri) { it.copy(saved = mark, hdr = photo.hdr) }.copy(export = ExportState.Working(job, i + 1)) }
                 }
                 ExportState.Done(job, results)
             } catch (e: CancellationException) {

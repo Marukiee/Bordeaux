@@ -17,6 +17,7 @@ import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
+import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.ui.theme.Appearance
 import nl.markmaaktmedia.bordeaux.ui.theme.ThemeMode
 
@@ -43,6 +44,7 @@ class BordeauxPrefs(private val context: Context) {
         val format = stringPreferencesKey("format")
         val fit = stringPreferencesKey("slide_fit")
         val join = stringPreferencesKey("slide_join")
+        val galleryStart = stringPreferencesKey("gallery_start")
     }
 
     val appearance: Flow<Appearance> = data.map { p ->
@@ -81,6 +83,12 @@ class BordeauxPrefs(private val context: Context) {
     suspend fun setFormat(v: Format) = edit { it[K.format] = v.name }
     suspend fun setFit(v: SlideFit) = edit { it[K.fit] = v.name }
     suspend fun setJoin(v: SlideJoin) = edit { it[K.join] = v.name }
+
+    /** The gallery tab the Photos tab opens on (Mark, 2026-12-19: Favourites, for him). */
+    val galleryStart: Flow<GalleryFilter> = data.map { p ->
+        p[K.galleryStart]?.let { runCatching { GalleryFilter.valueOf(it) }.getOrNull() } ?: GalleryFilter.All
+    }.distinctUntilChanged()
+    suspend fun setGalleryStart(v: GalleryFilter) = edit { it[K.galleryStart] = v.name }
 
     suspend fun setThemeMode(mode: ThemeMode) = edit { it[K.themeMode] = mode.name }
     suspend fun setWallpaperAccent(on: Boolean) = edit { it[K.wallpaperAccent] = on }

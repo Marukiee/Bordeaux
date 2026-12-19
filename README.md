@@ -28,7 +28,8 @@ After that, Bordeaux finds and installs its own updates.
 
 ## How it works
 
-- Photos come from Bordeaux's own picker: your photos in their real shape, favourites first. It needs access to your
+- The app opens on your photos in their real shape, with tabs for All, Favourites, Camera and Keeper. What you tap is
+  what you edit, in the order tapped; the back arrow brings you to the photos again to add more. It needs access to your
   photos (Android asks once; "Select photos" works too). Android's Photo Picker and sharing to Bordeaux work as well.
 - Decoding and encoding use Android's own `ImageDecoder`, `Bitmap.setGainmap` and JPEG encoder (Ultra HDR).
 - The gain map of the border is set to the value that means "no boost", worked out from the photo's own gain map metadata.

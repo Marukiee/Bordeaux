@@ -65,8 +65,6 @@ class ScreensScreenshotTest {
 
     private val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
 
-    @Test fun photosEmptyLight() = shot("photos-empty-light", ThemeMode.LIGHT, 0) { PhotosScreen(PhotosState(), ExportSettings(), PhotosActions(), padding) }
-    @Test fun photosEmptyDark() = shot("photos-empty-dark", ThemeMode.DARK, 0) { PhotosScreen(PhotosState(), ExportSettings(), PhotosActions(), padding) }
     @Test fun photosLight() = shot("photos", ThemeMode.LIGHT, 0) { PhotosScreen(picked(), ExportSettings(), PhotosActions(), padding) }
     @Test fun photosDark() = shot("photos-dark", ThemeMode.DARK, 0) { PhotosScreen(picked(), ExportSettings(fraction = 0.08f, look = BorderLook(color = Color.BLACK)), PhotosActions(), padding) }
 
@@ -96,8 +94,11 @@ class ScreensScreenshotTest {
     @Test fun settingsDark() = shot("settings-dark", ThemeMode.DARK, 1) { SettingsScreen({}, padding) }
     @Test fun exportSettings() = shot("settings-export", ThemeMode.LIGHT, 1) { SettingsPageScreen(SettingsPage.Export, {}, {}, padding) }
 
-    /** Bordeaux's own picker on all photos, two chosen: a panorama and a portrait. Hearts on the favourites. */
-    @Test fun gallery() {
+    /** The Photos tab: the phone's photos on All, two chosen (a panorama and a portrait), hearts on the favourites. */
+    @Test fun gallery() = galleryShot("gallery", ThemeMode.LIGHT)
+    @Test fun galleryDark() = galleryShot("gallery-dark", ThemeMode.DARK)
+
+    private fun galleryShot(name: String, mode: ThemeMode) {
         val photos = listOf(
             4000 to 3000, 3072 to 4096, 7872 to 2912, 4096 to 3072, 3000 to 3000, 2912 to 5184, 4000 to 3000,
             3072 to 4096, 3072 to 4096, 5184 to 2912, 4000 to 3000, 3000 to 3000, 3072 to 4096, 4000 to 3000,
@@ -114,17 +115,17 @@ class ScreensScreenshotTest {
             override fun cached(uri: Uri) = made[uri]
             override suspend fun load(uri: Uri, width: Int, height: Int) = made[uri]
         }
-        val ui = GalleryUi(GalleryAccess.All, GalleryFilter.All, photos, listOf(photos[2].uri, photos[1].uri), room = 20)
-        shot("gallery", ThemeMode.LIGHT, 0, nav = false) { GalleryContent(ui, thumbs, GalleryActions()) }
+        val ui = GalleryUi(GalleryAccess.All, GalleryFilter.All, photos, listOf(photos[2].uri, photos[1].uri))
+        shot(name, mode, 0) { GalleryContent(ui, thumbs, GalleryActions()) }
     }
 
     @Test fun galleryAccess() {
-        val ui = GalleryUi(GalleryAccess.None, GalleryFilter.Favourites, emptyList(), emptyList(), room = 20)
+        val ui = GalleryUi(GalleryAccess.None, GalleryFilter.Favourites, emptyList(), emptyList())
         val none = object : ThumbSource {
             override fun cached(uri: Uri): Bitmap? = null
             override suspend fun load(uri: Uri, width: Int, height: Int): Bitmap? = null
         }
-        shot("gallery-access", ThemeMode.LIGHT, 0, nav = false) { GalleryContent(ui, none, GalleryActions()) }
+        shot("gallery-access", ThemeMode.LIGHT, 0) { GalleryContent(ui, none, GalleryActions()) }
     }
 
     private fun shot(name: String, mode: ThemeMode, tab: Int, nav: Boolean = true, screen: @Composable () -> Unit) {

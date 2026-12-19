@@ -1,33 +1,18 @@
 package nl.markmaaktmedia.bordeaux.ui
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -37,14 +22,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,18 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.bordeaux.ExportState
 import nl.markmaaktmedia.bordeaux.MainViewModel
 import nl.markmaaktmedia.bordeaux.PhotosState
@@ -74,33 +52,20 @@ import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
-import nl.markmaaktmedia.bordeaux.border.Placement
-import nl.markmaaktmedia.bordeaux.border.Problem
-import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
-import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import nl.markmaaktmedia.bordeaux.ui.components.BordeauxErrorDialog
-import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
-import nl.markmaaktmedia.bordeaux.ui.components.FrameMark
-import nl.markmaaktmedia.bordeaux.ui.components.GroupedRow
 import nl.markmaaktmedia.bordeaux.ui.components.PillSpinner
-import nl.markmaaktmedia.bordeaux.ui.components.PrimaryPillButton
-import nl.markmaaktmedia.bordeaux.ui.components.RowIcon
-import nl.markmaaktmedia.bordeaux.ui.components.SecondaryPillButton
-import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
-import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
-import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
+import nl.markmaaktmedia.bordeaux.ui.components.bleed
 import nl.markmaaktmedia.bordeaux.ui.components.bouncyClickable
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
-import nl.markmaaktmedia.bordeaux.ui.update.bordeauxUpdateStyle
-import nl.markmaaktmedia.markupdate.ui.UpdateCard
-import kotlin.math.roundToInt
 
 internal val PreviewShape = RoundedCornerShape(24.dp)
 private val TileShape = RoundedCornerShape(16.dp)
 internal val PhotoShape = RoundedCornerShape(2.dp)
 internal val MiniShape = RoundedCornerShape(6.dp)
 internal val SaveHeight = 52.dp
+/** The page's side margin, which the strip reaches past. */
+private val StripBleed = 20.dp
 internal const val MIN_PREVIEW_RATIO = 0.8f
 internal const val MAX_PREVIEW_RATIO = 1.9f
 
@@ -126,11 +91,9 @@ fun PhotosScreen(
     val working = state.export is ExportState.Working
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.photos_subtitle)) }
-        item { UpdateCard(Modifier.padding(top = 4.dp), style = bordeauxUpdateStyle()) }
-        if (state.photos.isEmpty() && state.loading == 0) {
-            item { EmptyPick(actions.pick) }
-        } else {
+        item { ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.photos_subtitle), onBack = actions.back) }
+        // Only on the way out, after the last photo went: then the gallery is already taking over.
+        if (state.photos.isNotEmpty() || state.loading > 0) {
             item { Preview(current, live, slides) }
             item { Strip(state, actions.select, actions.pick) }
             if (state.unreadable > 0) item {
@@ -154,12 +117,6 @@ fun PhotosScreen(
                 )
             }
             if (current != null) item(key = "save") { SaveArea(state, current, live, actions) }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryPillButton(stringResource(R.string.photos_remove), { actions.remove(state.selected) }, Modifier.weight(1f), icon = BordeauxIcons.Delete, enabled = !working)
-                    SecondaryPillButton(stringResource(R.string.photos_clear), actions.clear, Modifier.weight(1f), icon = BordeauxIcons.Close, enabled = !working)
-                }
-            }
             item { NextStepNote() }
         }
     }
@@ -178,7 +135,9 @@ fun PhotosScreen(
 
 /** Everything the Photos screen can ask for, in one place so the screen and its preview tests stay readable. */
 class PhotosActions(
+    /** More photos: back to the gallery, with the ones in the strip still chosen. */
     val pick: () -> Unit = {},
+    val back: () -> Unit = {},
     val select: (Int) -> Unit = {},
     val remove: (Int) -> Unit = {},
     val clear: () -> Unit = {},
@@ -195,27 +154,9 @@ class PhotosActions(
 )
 
 @Composable
-private fun EmptyPick(onPick: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(PreviewShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FrameMark(Modifier.padding(top = 4.dp, bottom = 4.dp))
-        Text(stringResource(R.string.photos_empty_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Text(
-            stringResource(R.string.photos_empty_body, MainViewModel.MAX_PHOTOS),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        PrimaryPillButton(stringResource(R.string.photos_pick), onPick, Modifier.padding(top = 4.dp), icon = BordeauxIcons.Photos)
-    }
-}
-
-@Composable
 private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Out to the edges of the screen, so photos scroll away under them instead of stopping at the page margin.
+    LazyRow(Modifier.bleed(StripBleed), contentPadding = PaddingValues(horizontal = StripBleed), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(state.photos, key = { _, p -> p.uri.toString() }) { index, photo ->
             val selected = index == state.selected
             val ring by animateColorAsState(
@@ -232,7 +173,7 @@ private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Uni
                     val image = remember(bitmap) { bitmap.asImageBitmap() }
                     Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
-                if (photo.hdr) HdrBadge(Modifier.align(Alignment.BottomStart).padding(5.dp), large = false)
+                if (photo.hdr) HdrMark(Modifier.align(Alignment.BottomStart).padding(start = 7.dp, bottom = 5.dp))
             }
         }
         items(state.loading) {
@@ -251,7 +192,18 @@ private fun Strip(state: PhotosState, onSelect: (Int) -> Unit, onPick: () -> Uni
     }
 }
 
-/** The small mark on a photo with a gain map. */
+/** "HDR" on a photo with a gain map: only the word, white with a soft shadow, so it reads on light and dark photos alike. */
+@Composable
+private fun HdrMark(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.badge_hdr),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, shadow = Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 6f)),
+        color = Color.White,
+        modifier = modifier,
+    )
+}
+
+/** The checked mark on a saved file that kept its gain map. */
 @Composable
 fun HdrBadge(modifier: Modifier = Modifier, large: Boolean, checked: Boolean = false) {
     Text(

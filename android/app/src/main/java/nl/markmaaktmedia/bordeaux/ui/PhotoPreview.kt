@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,18 +98,24 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int)
                     }
                 }
             }
-            if (photo?.hdr == true) HdrBadge(Modifier.align(Alignment.TopStart).padding(16.dp), large = true)
         }
         if (image != null && placements.size > 1) SlideRow(image, placements, colour, pager, settings.join)
-        if (photo != null) Text(
-            stringResource(
-                if (photo.hdr) R.string.photos_info_hdr else R.string.photos_info_sdr,
-                photo.width, photo.height, formatType(photo.mimeType),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+        // HDR under the photo, not on it: a mark on the preview took room from the photo and the border.
+        if (photo != null) Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (photo.hdr) Text(
+                stringResource(R.string.badge_hdr),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                stringResource(
+                    if (photo.hdr) R.string.photos_info_hdr else R.string.photos_info_sdr,
+                    photo.width, photo.height, formatType(photo.mimeType),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -6,13 +6,10 @@
 
     <!-- Foto's -->
     <string name="photos_subtitle">Witte randen die je HDR houden</string>
-    <string name="photos_empty_title">Kies foto\'s</string>
-    <string name="photos_empty_body">Eén foto of tot %1$d tegelijk. Ultra HDR-foto\'s houden hun HDR.</string>
-    <string name="photos_pick">Kies foto\'s</string>
     <string name="photos_add">Foto\'s toevoegen</string>
     <string name="photos_remove">Weghalen</string>
     <string name="photos_clear">Opnieuw</string>
-    <string name="photos_info_hdr">%1$d × %2$d, %3$s, HDR (gain map)</string>
+    <string name="photos_info_hdr">%1$d × %2$d, %3$s, met gain map</string>
     <string name="photos_info_sdr">%1$d × %2$d, %3$s, geen HDR</string>
     <string name="photos_next_note">Een eigen randkleur en uploadtips komen in een latere versie.</string>
     <plurals name="photos_unreadable">
@@ -127,22 +124,18 @@
     <string name="export_hdr_ok_all">Elk bestand heeft zijn gain map gehouden, rand neutraal. Blijft HDR op Instagram.</string>
 
     <!-- Eigen galerij -->
-    <string name="gallery_title">Je foto\'s</string>
-    <string name="gallery_close">Sluiten</string>
+    <string name="gallery_clear">Opnieuw kiezen</string>
+    <string name="gallery_next">Verder</string>
     <string name="gallery_favourites">Favorieten</string>
     <string name="gallery_camera">Camera</string>
     <string name="gallery_all">Alles</string>
     <string name="gallery_count">%1$d van %2$d</string>
     <string name="gallery_full">Vol, %1$d van %1$d</string>
-    <plurals name="gallery_add">
-        <item quantity="one">%d foto toevoegen</item>
-        <item quantity="other">%d foto\'s toevoegen</item>
-    </plurals>
     <string name="gallery_photo">Foto</string>
     <string name="gallery_photo_favourite">Foto, favoriet</string>
     <string name="gallery_system_picker">Fotokiezer van Android</string>
     <string name="gallery_access_title">Je foto\'s in hun eigen vorm</string>
-    <string name="gallery_access_body">Bordeaux laat je foto\'s zien zoals ze zijn, met je favorieten vooraan. Android vraagt één keer of Bordeaux ze mag zien. Er gaat niets van je telefoon af.</string>
+    <string name="gallery_access_body">Bordeaux laat je foto\'s zien zoals ze zijn, met een tab voor je favorieten. Android vraagt één keer of Bordeaux ze mag zien. Er gaat niets van je telefoon af.</string>
     <string name="gallery_access_blocked">Toegang tot je foto\'s staat uit. Zet hem aan in de instellingen van de app, bij de rechten.</string>
     <string name="gallery_access_allow">Toegang geven</string>
     <string name="gallery_access_settings">Instellingen openen</string>

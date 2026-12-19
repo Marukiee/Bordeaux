@@ -78,6 +78,12 @@ internal fun SaveArea(state: PhotosState, photo: PickedPhoto, settings: ExportSe
                 }
             }
         }
+        // In the same column as Save, at the same distance, and greyed out while saving.
+        val busy = working != null
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryPillButton(stringResource(R.string.photos_remove), { actions.remove(state.selected) }, Modifier.weight(1f), icon = BordeauxIcons.Delete, enabled = !busy)
+            SecondaryPillButton(stringResource(R.string.photos_clear), actions.clear, Modifier.weight(1f), icon = BordeauxIcons.Close, enabled = !busy)
+        }
         AnimatedVisibility(done != null, enter = fadeIn(BordeauxMotion.fadeSpec()) + expandVertically(), exit = fadeOut(BordeauxMotion.fadeSpec()) + shrinkVertically()) {
             // Keeps the last result on screen while it animates away.
             val last = remember { mutableStateOf(done) }

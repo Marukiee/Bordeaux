@@ -6,12 +6,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,19 +30,53 @@ import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import nl.markmaaktmedia.bordeaux.photo.Probe
 
 data class PhotosState(
+    /** Everything chosen, in the order it was tapped: the photos below and those still being read. */
+    val chosen: List<Uri> = emptyList(),
     val photos: List<PickedPhoto> = emptyList(),
     val selected: Int = 0,
-    /** Photos are being read; the strip shows a place for each. */
-    val loading: Int = 0,
     /** How many of the last pick Android could not read. */
     val unreadable: Int = 0,
     /** Panoramas cut into a carousel, with their number of slides. A photo that is not here is saved as one file. */
     val slides: Map<Uri, Int> = emptyMap(),
     val export: ExportState = ExportState.Idle,
+    /** The editor is open. Otherwise the Photos tab is the gallery, where the photos are chosen. */
+    val editing: Boolean = false,
 ) {
+    /** Chosen but still being read; the strip shows a place for each. */
+    val loading: Int get() = photos.mapTo(HashSet()) { it.uri }.let { read -> chosen.count { it !in read } }
+
     val current: PickedPhoto? get() = photos.getOrNull(selected)
 
     fun slidesOf(photo: PickedPhoto): Int = slides[photo.uri] ?: 0
+
+    /** One chosen photo read, or null when Android could not read it. It takes its place in the order of tapping. */
+    fun read(uri: Uri, photo: PickedPhoto?): PhotosState {
+        // Taken out again while it was being read.
+        if (uri !in chosen) return this
+        if (photo == null) {
+            val left = chosen - uri
+            return copy(chosen = left, unreadable = unreadable + 1, editing = editing && left.isNotEmpty())
+        }
+        val on = current?.uri
+        val read = (photos + photo).sortedBy { chosen.indexOf(it.uri) }
+        return copy(photos = read, selected = read.indexOfFirst { it.uri == on }.coerceAtLeast(0))
+    }
+
+    /** Takes a photo out of the strip. With none left the gallery comes back. */
+    fun without(uri: Uri): PhotosState {
+        val on = current?.uri
+        val left = photos.filter { it.uri != uri }
+        val stillChosen = chosen - uri
+        val at = left.indexOfFirst { it.uri == on }
+        return copy(
+            chosen = stillChosen,
+            photos = left,
+            // The photo on screen stays; when it was the one taken out, the next one moves into its place.
+            selected = if (at >= 0) at else selected.coerceAtMost((left.size - 1).coerceAtLeast(0)),
+            slides = slides - uri,
+            editing = editing && stillChosen.isNotEmpty(),
+        )
+    }
 
     /** What saving [photos] with [settings] would be, to compare with what was saved. */
     fun job(photos: List<PickedPhoto>, settings: ExportSettings) =
@@ -71,36 +106,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Two at a time: a 200 MP photo decodes to a small thumbnail, but the decoder still holds the source while it works.
     private val io = Dispatchers.IO.limitedParallelism(2)
 
-    /** Adds what the picker returned, in the order it returned them, up to [MAX_PHOTOS]. A photo that is already there is skipped. */
+    private val opened = Channel<Unit>(Channel.CONFLATED)
+
+    /** Photos came in from outside the gallery, from Android's picker or a share: the Photos tab shows them. */
+    val openEditor: Flow<Unit> = opened.receiveAsFlow()
+
+    /** Adds what Android's picker or a share brought, in that order, and opens the editor on them. */
     fun add(uris: List<Uri>) {
-        val known = _state.value.photos.map { it.uri }.toSet()
-        val room = MAX_PHOTOS - _state.value.photos.size
-        val fresh = uris.distinct().filter { it !in known }.take(room.coerceAtLeast(0))
+        choose(uris, newPick = true)
+        if (_state.value.chosen.isEmpty()) return
+        _state.update { it.copy(editing = true) }
+        opened.trySend(Unit)
+    }
+
+    /** A tap in the gallery: chooses the photo, or takes it out again. */
+    fun toggle(uri: Uri) {
+        val s = _state.value
+        if (uri in s.chosen) take(uri) else choose(listOf(uri), newPick = s.loading == 0)
+    }
+
+    /** Opens the editor on what was chosen, or goes back to the gallery. */
+    fun edit(on: Boolean) = _state.update {
+        it.copy(editing = on && it.chosen.isNotEmpty(), unreadable = if (on) it.unreadable else 0)
+    }
+
+    /**
+     * Reads [uris] that are not chosen yet, up to [MAX_PHOTOS]. Each comes in on its own and takes its place in the
+     * order of tapping, so the strip fills while the rest is still being read.
+     */
+    private fun choose(uris: List<Uri>, newPick: Boolean) {
+        val s = _state.value
+        val fresh = uris.distinct().filter { it !in s.chosen }.take((MAX_PHOTOS - s.chosen.size).coerceAtLeast(0))
         if (fresh.isEmpty()) return
-        _state.update { it.copy(loading = it.loading + fresh.size, unreadable = 0) }
+        _state.update { it.copy(chosen = it.chosen + fresh, unreadable = if (newPick) 0 else it.unreadable) }
         val resolver = getApplication<Application>().contentResolver
-        viewModelScope.launch {
-            val probes = fresh.map { uri -> async(io) { PhotoProbe.probe(resolver, uri) } }.awaitAll()
-            val ok = probes.filterIsInstance<Probe.Ok>().map { it.photo }
-            _state.update { s ->
-                val wasEmpty = s.photos.isEmpty()
-                s.copy(
-                    photos = s.photos + ok,
-                    selected = if (wasEmpty) 0 else s.selected,
-                    loading = (s.loading - fresh.size).coerceAtLeast(0),
-                    unreadable = probes.size - ok.size,
-                )
-            }
+        for (uri in fresh) viewModelScope.launch {
+            val probe = withContext(io) { PhotoProbe.probe(resolver, uri) }
+            _state.update { it.read(uri, (probe as? Probe.Ok)?.photo) }
         }
     }
 
     fun select(index: Int) = _state.update { it.copy(selected = index.coerceIn(0, (it.photos.size - 1).coerceAtLeast(0))) }
 
-    fun remove(index: Int) = _state.update { s ->
-        val gone = s.photos.getOrNull(index)?.uri
-        val photos = s.photos.toMutableList().apply { if (index in indices) removeAt(index) }
-        s.copy(photos = photos, selected = s.selected.coerceAtMost((photos.size - 1).coerceAtLeast(0)), slides = s.slides - setOfNotNull(gone))
+    fun remove(index: Int) {
+        _state.value.photos.getOrNull(index)?.let { take(it.uri) }
     }
+
+    private fun take(uri: Uri) = _state.update { it.without(uri) }
 
     /** Cuts the current panorama into [count] slides, or keeps it one photo with 0. */
     fun setSlides(count: Int) = _state.update { s ->

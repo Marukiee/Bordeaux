@@ -27,6 +27,7 @@ object BordeauxIcons {
 
     // Chrome
     val Back: Painter @Composable get() = painterResource(R.drawable.sym_arrow_back)
+    val Forward: Painter @Composable get() = painterResource(R.drawable.sym_arrow_forward)
     val Close: Painter @Composable get() = painterResource(R.drawable.sym_close)
     val Stop: Painter @Composable get() = painterResource(R.drawable.sym_stop)
     val Terminal: Painter @Composable get() = painterResource(R.drawable.sym_terminal)

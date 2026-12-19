@@ -37,8 +37,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -70,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import nl.markmaaktmedia.bordeaux.MainViewModel
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.photo.Gallery
 import nl.markmaaktmedia.bordeaux.photo.GalleryAccess
@@ -77,7 +79,6 @@ import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.photo.GalleryLayout
 import nl.markmaaktmedia.bordeaux.photo.GalleryPhoto
 import nl.markmaaktmedia.bordeaux.photo.GalleryRow
-import nl.markmaaktmedia.bordeaux.photo.MediaThumbs
 import nl.markmaaktmedia.bordeaux.photo.ThumbSource
 import nl.markmaaktmedia.bordeaux.ui.components.BordeauxIconButton
 import nl.markmaaktmedia.bordeaux.ui.components.EmptyState
@@ -89,7 +90,8 @@ import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
 import nl.markmaaktmedia.bordeaux.ui.components.bouncyClickable
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
-import nl.markmaaktmedia.bordeaux.ui.theme.PillShape
+import nl.markmaaktmedia.bordeaux.ui.update.bordeauxUpdateStyle
+import nl.markmaaktmedia.markupdate.ui.UpdateCard
 
 /** What the gallery shows. Kept apart from where it comes from, so a screenshot test can draw it. */
 data class GalleryUi(
@@ -97,38 +99,47 @@ data class GalleryUi(
     val filter: GalleryFilter,
     /** Null while Android is still being asked. */
     val photos: List<GalleryPhoto>?,
-    val selected: List<Uri>,
-    /** How many more fit in the batch. */
-    val room: Int,
+    /** In the order tapped; also the photos in the editor's strip. */
+    val chosen: List<Uri>,
+    val max: Int = MainViewModel.MAX_PHOTOS,
+    /** How many of the last ones chosen could not be read. */
+    val unreadable: Int = 0,
     /** Asked and said no to for good: only the app settings can turn it on now. */
     val blocked: Boolean = false,
 )
 
 class GalleryActions(
-    val close: () -> Unit = {},
     val ask: () -> Unit = {},
     val openSettings: () -> Unit = {},
     val setFilter: (GalleryFilter) -> Unit = {},
     val toggle: (GalleryPhoto) -> Unit = {},
-    val add: () -> Unit = {},
+    val clear: () -> Unit = {},
+    val next: () -> Unit = {},
     val systemPicker: () -> Unit = {},
 )
 
 /**
- * Bordeaux's own photo picker: the phone's photos in their real shape, favourites first, chosen in the order tapped.
- * Android's Photo Picker stays one tap away, for cloud photos and for when access is not given.
+ * The Photos tab: the phone's photos in their real shape, chosen in the order tapped, and from there into the editor.
+ * What is chosen here is the editor's strip, so going back to add a photo shows the rest still chosen. Android's Photo
+ * Picker stays one tap away, for cloud photos and for when access is not given.
  */
 @Composable
-fun GalleryScreen(room: Int, onAdd: (List<Uri>) -> Unit, onClose: () -> Unit, onSystemPicker: () -> Unit) {
+fun GalleryScreen(
+    chosen: List<Uri>,
+    unreadable: Int,
+    thumbs: ThumbSource,
+    onToggle: (Uri) -> Unit,
+    onClear: () -> Unit,
+    onNext: () -> Unit,
+    onSystemPicker: () -> Unit,
+) {
     val context = LocalContext.current
     val resolver = context.contentResolver
     val haptics = LocalHapticFeedback.current
-    val thumbs = remember(resolver) { MediaThumbs(resolver) }
     var access by remember { mutableStateOf(Gallery.access(context)) }
     var blocked by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(GalleryFilter.All) }
     var refresh by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf(emptyList<Uri>()) }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         access = Gallery.access(context)
@@ -142,21 +153,26 @@ fun GalleryScreen(room: Int, onAdd: (List<Uri>) -> Unit, onClose: () -> Unit, on
         access = Gallery.access(context)
         refresh++
     }
+    // A photo that could not be read drops out of the selection again; a buzz says that was not the finger.
+    var seen by remember { mutableIntStateOf(unreadable) }
+    LaunchedEffect(unreadable) {
+        if (unreadable > seen) haptics.performHapticFeedback(HapticFeedbackType.Reject)
+        seen = unreadable
+    }
 
     val photos by produceState<List<GalleryPhoto>?>(null, access, filter, refresh) {
         if (access == GalleryAccess.None) {
             value = emptyList()
             return@produceState
         }
-        val chosen = filter
-        value = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosen) }.getOrDefault(emptyList()) }
+        val chosenFilter = filter
+        value = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosenFilter) }.getOrDefault(emptyList()) }
     }
 
     GalleryContent(
-        ui = GalleryUi(access, filter, photos, selected, room, blocked),
+        ui = GalleryUi(access, filter, photos, chosen, unreadable = unreadable, blocked = blocked),
         thumbs = thumbs,
         actions = GalleryActions(
-            close = onClose,
             ask = { ask.launch(Gallery.permissions) },
             openSettings = {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
@@ -164,16 +180,11 @@ fun GalleryScreen(room: Int, onAdd: (List<Uri>) -> Unit, onClose: () -> Unit, on
             },
             setFilter = { if (it != filter) filter = it },
             toggle = { photo ->
-                selected = when {
-                    photo.uri in selected -> selected - photo.uri
-                    selected.size < room -> selected + photo.uri
-                    else -> {
-                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                        selected
-                    }
-                }
+                if (photo.uri in chosen || chosen.size < MainViewModel.MAX_PHOTOS) onToggle(photo.uri)
+                else haptics.performHapticFeedback(HapticFeedbackType.Reject)
             },
-            add = { onAdd(selected) },
+            clear = onClear,
+            next = onNext,
             systemPicker = onSystemPicker,
         ),
     )
@@ -185,63 +196,85 @@ private fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** Room under the grid for the bar and the floating toolbar, so the last row can be scrolled clear of both. */
+private val BottomRoom = 196.dp
+/** Where the bar floats: just above the toolbar, like Keeper's. */
+private val BarLift = 90.dp
+/** Lifts a card in an empty tab to the middle of what the toolbar leaves free. */
+private val EmptyLift = 96.dp
+
 @Composable
 fun GalleryContent(ui: GalleryUi, thumbs: ThumbSource, actions: GalleryActions) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            GalleryTop(ui, actions.close)
-            if (ui.access != GalleryAccess.None) {
-                val names = mapOf(
-                    GalleryFilter.All to stringResource(R.string.gallery_all),
-                    GalleryFilter.Favourites to stringResource(R.string.gallery_favourites),
-                    GalleryFilter.Camera to stringResource(R.string.gallery_camera),
-                    GalleryFilter.Keeper to stringResource(R.string.gallery_keeper),
-                )
-                SegmentedPillRow(
-                    GalleryFilter.entries, ui.filter, { names.getValue(it) }, actions.setFilter,
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth(), equalWidth = true,
-                )
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                ScreenHeader(stringResource(R.string.app_name), stringResource(R.string.photos_subtitle))
+                UpdateCard(Modifier.padding(top = 4.dp, bottom = 8.dp), style = bordeauxUpdateStyle())
+                if (ui.access != GalleryAccess.None) {
+                    val names = mapOf(
+                        GalleryFilter.All to stringResource(R.string.gallery_all),
+                        GalleryFilter.Favourites to stringResource(R.string.gallery_favourites),
+                        GalleryFilter.Camera to stringResource(R.string.gallery_camera),
+                        GalleryFilter.Keeper to stringResource(R.string.gallery_keeper),
+                    )
+                    SegmentedPillRow(
+                        GalleryFilter.entries, ui.filter, { names.getValue(it) }, actions.setFilter,
+                        Modifier.padding(top = 4.dp, bottom = 4.dp).fillMaxWidth(), equalWidth = true,
+                    )
+                }
             }
             val photos = ui.photos
-            when {
-                ui.access == GalleryAccess.None -> AccessCard(ui.blocked, actions)
-                photos == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PillSpinner() }
-                photos.isEmpty() && ui.access == GalleryAccess.All -> EmptyFilter(ui.filter, actions)
-                else -> Grid(ui, photos, thumbs, actions)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    ui.access == GalleryAccess.None -> AccessCard(ui.blocked, actions)
+                    photos == null -> PillSpinner(Modifier.align(Alignment.TopCenter).padding(32.dp))
+                    photos.isEmpty() && ui.access == GalleryAccess.All -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = EmptyLift)) {
+                        EmptyFilter(ui.filter, actions)
+                    }
+                    else -> Grid(ui, photos, thumbs, actions)
+                }
             }
         }
         AnimatedVisibility(
-            ui.selected.isNotEmpty(),
+            ui.chosen.isNotEmpty(),
             Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(BordeauxMotion.spatial()) { it } + fadeIn(BordeauxMotion.fadeSpec()),
-            exit = slideOutVertically(BordeauxMotion.spatial()) { it } + fadeOut(BordeauxMotion.fadeSpec()),
+            enter = slideInVertically(BordeauxMotion.spatial()) { it / 2 } + fadeIn(BordeauxMotion.fadeSpec()),
+            exit = slideOutVertically(BordeauxMotion.spatial()) { it / 2 } + fadeOut(BordeauxMotion.fadeSpec()),
         ) {
-            // Keeps its number while it slides away after the last photo is deselected.
-            val last = remember { mutableStateOf(1) }
-            if (ui.selected.isNotEmpty()) last.value = ui.selected.size
-            PrimaryPillButton(
-                pluralStringResource(R.plurals.gallery_add, last.value, last.value),
-                actions.add,
-                Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp).fillMaxWidth()
-                    .height(SaveHeight).shadow(10.dp, PillShape),
-                icon = BordeauxIcons.Add,
-            )
+            ChosenBar(ui, actions, Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = BarLift))
         }
     }
 }
 
+/** How many are chosen, a way to start again, and on to the editor. */
 @Composable
-private fun GalleryTop(ui: GalleryUi, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BordeauxIconButton(BordeauxIcons.Close, stringResource(R.string.gallery_close), onClose)
-        Text(stringResource(R.string.gallery_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        if (ui.selected.isNotEmpty()) {
-            val full = ui.selected.size >= ui.room
-            Text(
-                if (full) stringResource(R.string.gallery_full, ui.room) else stringResource(R.string.gallery_count, ui.selected.size, ui.room),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (full) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+private fun ChosenBar(ui: GalleryUi, actions: GalleryActions, modifier: Modifier) {
+    // Keeps its numbers while it slides away after the last photo is taken out.
+    val last = remember { mutableIntStateOf(1) }
+    if (ui.chosen.isNotEmpty()) last.intValue = ui.chosen.size
+    val count = last.intValue
+    val full = count >= ui.max
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BordeauxIconButton(
+                BordeauxIcons.Close, stringResource(R.string.gallery_clear), actions.clear,
+                background = MaterialTheme.colorScheme.surfaceContainerHighest, iconSize = 20,
             )
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                Text(
+                    if (full) stringResource(R.string.gallery_full, ui.max) else stringResource(R.string.gallery_count, count, ui.max),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (full) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                if (ui.unreadable > 0) Text(
+                    pluralStringResource(R.plurals.photos_unreadable, ui.unreadable, ui.unreadable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                )
+            }
+            PrimaryPillButton(stringResource(R.string.gallery_next), actions.next, trailingIcon = BordeauxIcons.Forward)
         }
     }
 }
@@ -257,10 +290,19 @@ private fun Grid(ui: GalleryUi, photos: List<GalleryPhoto>, thumbs: ThumbSource,
         val rows = remember(photos, width) { GalleryLayout.rows(photos.map { it.ratio }, width, TARGET_ROW, GAP) }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 8.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = SideMargin, end = SideMargin, top = 8.dp, bottom = BottomRoom),
             verticalArrangement = Arrangement.spacedBy(GAP.dp),
         ) {
             if (ui.access == GalleryAccess.Some) item(key = "partial") { PartialNote(actions.ask) }
+            // With something chosen the bar says it; with nothing chosen there is no bar.
+            if (ui.unreadable > 0 && ui.chosen.isEmpty()) item(key = "unreadable") {
+                Text(
+                    pluralStringResource(R.plurals.photos_unreadable, ui.unreadable, ui.unreadable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                )
+            }
             items(rows, key = { photos[it.start].uri.toString() }) { row -> PhotoRow(row, photos, ui, thumbs, actions.toggle) }
             item(key = "system") {
                 SecondaryPillButton(
@@ -283,8 +325,8 @@ private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi,
             val px = with(density) { row.height.dp.roundToPx() }
             Cell(
                 photo = photo,
-                order = ui.selected.indexOf(photo.uri),
-                selecting = ui.selected.isNotEmpty(),
+                order = ui.chosen.indexOf(photo.uri),
+                selecting = ui.chosen.isNotEmpty(),
                 heart = ui.filter != GalleryFilter.Favourites && photo.favourite,
                 thumbs = thumbs,
                 widthPx = (px * ratio).toInt(),
@@ -359,7 +401,7 @@ private fun Cell(
 /** No access yet: why Bordeaux asks, the button that asks, and the way around it. */
 @Composable
 private fun AccessCard(blocked: Boolean, actions: GalleryActions) {
-    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = EmptyLift), contentAlignment = Alignment.Center) {
         Column(
             Modifier.fillMaxWidth().clip(PreviewShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

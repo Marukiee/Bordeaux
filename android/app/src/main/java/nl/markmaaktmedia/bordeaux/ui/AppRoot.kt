@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import nl.markmaaktmedia.bordeaux.MainViewModel
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.graph
+import nl.markmaaktmedia.bordeaux.photo.MediaThumbs
 import nl.markmaaktmedia.bordeaux.ui.components.FloatingNavBar
 import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
@@ -52,17 +55,17 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     // The settings page that is open, or null for the overview.
     var page by remember { mutableStateOf<SettingsPage?>(null) }
 
-    // Bordeaux's own picker, with the photos in their real shape and the favourites; it closes when photos are added.
-    var gallery by rememberSaveable { mutableStateOf(false) }
-    // Android's Photo Picker, for cloud photos and for when the gallery has no access. Adds what it returns.
+    // Android's Photo Picker, for cloud photos and for when the gallery has no access. Opens the editor on what it returns.
     val systemPick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MainViewModel.MAX_PHOTOS)) { uris ->
         vm.add(uris)
     }
-    val openSystemPicker = {
-        gallery = false
-        systemPick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    }
-    val openPicker = { gallery = true }
+    val openSystemPicker = { systemPick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    // Kept here, so the thumbnails are still there when the gallery comes back from the editor or from Settings.
+    val thumbs = remember(context) { MediaThumbs(context.contentResolver) }
+    // Photos shared from another app open on the Photos tab, whichever tab was open.
+    LaunchedEffect(vm) { vm.openEditor.collect { tab = 0; page = null } }
+    // The gallery's filter and place in the list survive a trip to Settings.
+    val saved = rememberSaveableStateHolder()
 
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
@@ -70,7 +73,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val settings by vm.settings.collectAsState()
     val actions = remember(vm) {
         PhotosActions(
-            pick = openPicker,
+            pick = { vm.edit(false) },
+            back = { vm.edit(false) },
             select = vm::select,
             remove = vm::remove,
             clear = vm::clear,
@@ -89,7 +93,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 
     val pageBack: () -> Unit = { page = null }
     BackHandler(enabled = tab == 1 && page != null) { pageBack() }
-    BackHandler(enabled = gallery) { gallery = false }
+    BackHandler(enabled = tab == 0 && state.editing) { vm.edit(false) }
 
     val items = listOf(
         NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
@@ -104,7 +108,29 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             label = "screen",
         ) { (currentTab, currentPage) ->
             when {
-                currentTab == 0 -> PhotosScreen(state, settings, actions, padding)
+                currentTab == 0 -> saved.SaveableStateProvider("photos") {
+                    // The editor lies over the gallery like a page on top, so the gallery keeps its place underneath.
+                    Box(Modifier.fillMaxSize()) {
+                        GalleryScreen(
+                            chosen = state.chosen,
+                            unreadable = state.unreadable,
+                            thumbs = thumbs,
+                            onToggle = vm::toggle,
+                            onClear = vm::clear,
+                            onNext = { vm.edit(true) },
+                            onSystemPicker = openSystemPicker,
+                        )
+                        AnimatedVisibility(
+                            state.editing,
+                            enter = slideInVertically(BordeauxMotion.spatial()) { it / 12 } + fadeIn(BordeauxMotion.fadeSpec()),
+                            exit = slideOutVertically(BordeauxMotion.spatial()) { it / 12 } + fadeOut(BordeauxMotion.fadeSpec()),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                PhotosScreen(state, settings, actions, padding)
+                            }
+                        }
+                    }
+                }
                 currentPage != null -> SettingsPageScreen(currentPage, { page = it }, pageBack, padding)
                 else -> SettingsScreen({ page = it }, padding)
             }
@@ -115,21 +141,5 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             onSelect = { tab = it; page = null },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
         )
-        AnimatedVisibility(
-            gallery,
-            enter = slideInVertically(BordeauxMotion.spatial()) { it / 10 } + fadeIn(BordeauxMotion.fadeSpec()),
-            exit = slideOutVertically(BordeauxMotion.spatial()) { it / 10 } + fadeOut(BordeauxMotion.fadeSpec()),
-        ) {
-            GalleryScreen(
-                room = MainViewModel.MAX_PHOTOS - state.photos.size - state.loading,
-                onAdd = { uris ->
-                    vm.add(uris)
-                    gallery = false
-                    tab = 0
-                },
-                onClose = { gallery = false },
-                onSystemPicker = openSystemPicker,
-            )
-        }
     }
 }

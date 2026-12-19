@@ -125,3 +125,7 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   Oppo-galerij uit `IS_FAVORITE`, dus die galerij zet ze daar waarschijnlijk. De breedte staat sinds die dag onder de
   sleutel `border_width`, zodat Marks oude 2% van een testbuild niet bleef staan. `GalleryTest` controleert draaiing,
   favorieten, de Camera- en de Keeper-map op de emulator.
+- 2026-12-19: de galerij is het Foto's-tabblad zelf (Mark: niet eerst op "Kies foto's" tikken). Wat daar gekozen is, is
+  de strip van de editor (`PhotosState.chosen`, in tikvolgorde, ook als het inlezen in een andere volgorde klaar is); de
+  editor ligt eroverheen en de terugpijl, de systeem-terugknop en de + gaan terug naar de galerij. Zonder foto's in de strip
+  komt de galerij vanzelf terug. HDR staat als tekst op de strip en onder het voorbeeld, niet meer als pil.

@@ -33,6 +33,8 @@ After that, Bordeaux finds and installs its own updates.
   photos (Android asks once; "Select photos" works too). Android's Photo Picker and sharing to Bordeaux work as well.
 - Decoding and encoding use Android's own `ImageDecoder`, `Bitmap.setGainmap` and JPEG encoder (Ultra HDR).
 - The gain map of the border is set to the value that means "no boost", worked out from the photo's own gain map metadata.
+  On an HDR screen plain white can look grey next to bright highlights, so the border can be made to glow, up to as
+  bright as the brightest part of the photo. The HDR itself can be turned down per photo, as in Keeper.
 
 ## Build
 

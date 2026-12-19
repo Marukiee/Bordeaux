@@ -1,6 +1,15 @@
 package nl.markmaaktmedia.bordeaux.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,8 +42,10 @@ import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
 import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
 import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
 import nl.markmaaktmedia.bordeaux.ui.components.SettingsGroup
+import nl.markmaaktmedia.bordeaux.ui.components.bouncyClickable
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxMotion
+import nl.markmaaktmedia.bordeaux.ui.theme.PillShape
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -199,7 +210,7 @@ private fun BorderWidthSlider(fraction: Float, onChange: (Float) -> Unit, onFini
 
 /** "2.5%" or "2,5%", as the phone writes numbers; whole numbers without a decimal. */
 @Composable
-private fun rememberPercentFormat(): (Float) -> String {
+internal fun rememberPercentFormat(): (Float) -> String {
     val locale = LocalConfiguration.current.locales[0]
     val template = stringResource(R.string.border_width_value)
     return remember(locale, template) {
@@ -208,3 +219,99 @@ private fun rememberPercentFormat(): (Float) -> String {
         format
     }
 }
+
+/**
+ * The HDR of the photo on screen: how much of it stays, and how bright the border is on an HDR screen. Both follow the
+ * defaults in Settings until changed here; then a chip says what the default is and goes back to it.
+ */
+@Composable
+internal fun HdrControls(settings: ExportSettings, defaults: ExportSettings, actions: PhotosActions) {
+    // A black border stays black at any boost, so its glow does nothing.
+    val glows = settings.look.color != android.graphics.Color.BLACK
+    val rows = if (glows) 2 else 1
+    val format = rememberPercentFormat()
+    Column {
+        SectionHeader(stringResource(R.string.hdr_title), top = 4.dp)
+        SettingsGroup(Modifier.animateContentSize(BordeauxMotion.spatial())) {
+            ContentRow(
+                0, rows, BordeauxIcons.Hdr, stringResource(R.string.hdr_strength),
+                trailing = { DefaultChip(settings.hdrStrength != defaults.hdrStrength, format(defaults.hdrStrength * 100)) { actions.setStrength(defaults.hdrStrength) } },
+            ) {
+                PercentSlider(settings.hdrStrength, actions.setStrength, stringResource(R.string.badge_sdr), stringResource(R.string.badge_hdr))
+            }
+            if (glows) ContentRow(
+                1, rows, BordeauxIcons.Bright, stringResource(R.string.border_glow),
+                trailing = { DefaultChip(settings.look.glow != defaults.look.glow, format(defaults.look.glow * 100)) { actions.setGlow(defaults.look.glow) } },
+            ) {
+                PercentSlider(
+                    settings.look.glow, actions.setGlow, stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high),
+                    enabled = settings.hdrStrength > 0f,
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.hdr_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+        )
+    }
+}
+
+/** "Default 100%" with a way back to it, shown only while the value is something else. */
+@Composable
+private fun DefaultChip(visible: Boolean, value: String, onReset: () -> Unit) {
+    AnimatedVisibility(visible, enter = fadeIn(BordeauxMotion.fadeSpec()), exit = fadeOut(BordeauxMotion.fadeSpec())) {
+        Row(
+            Modifier.clip(PillShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .bouncyClickable(onClick = onReset).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(BordeauxIcons.Restart, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.hdr_default, value), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * 0 to 100% in steps of 2 (Mark wanted finer than Keeper's 5), with a light tick at each step and a firmer one at the
+ * ends. [onChange] comes at every step; [onFinished] when let go.
+ */
+@Composable
+internal fun PercentSlider(
+    value: Float,
+    onChange: (Float) -> Unit,
+    start: String,
+    end: String,
+    onFinished: () -> Unit = {},
+    enabled: Boolean = true,
+) {
+    val haptics = LocalHapticFeedback.current
+    val format = rememberPercentFormat()
+    val last = 100 / PERCENT_STEP
+    val at = (value * 100 / PERCENT_STEP).roundToInt().coerceIn(0, last)
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(start, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(format((at * PERCENT_STEP).toFloat()), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(end, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            value = at.toFloat(),
+            onValueChange = {
+                val step = it.roundToInt().coerceIn(0, last)
+                if (step != at) {
+                    haptics.performHapticFeedback(if (step == 0 || step == last) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick)
+                    onChange(step * PERCENT_STEP / 100f)
+                }
+            },
+            onValueChangeFinished = onFinished,
+            valueRange = 0f..last.toFloat(),
+            steps = last - 1,
+            enabled = enabled,
+        )
+    }
+}
+
+private const val PERCENT_STEP = 2

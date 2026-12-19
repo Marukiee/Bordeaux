@@ -52,14 +52,56 @@ class GainmapMathTest {
         assertEquals(0f, GainmapMath.neutral(1f, 4f, 0f), 0f)
     }
 
-    @Test fun brightFillsTheTop() {
-        val fill = GainmapMath.fill(floatArrayOf(0.5f, 0.5f, 0.5f), floatArrayOf(8f, 8f, 8f), floatArrayOf(1f, 1f, 1f), bright = true)
+    @Test fun aFullGlowFillsTheTop() {
+        val fill = GainmapMath.fill(floatArrayOf(0.5f, 0.5f, 0.5f), floatArrayOf(8f, 8f, 8f), floatArrayOf(1f, 1f, 1f), glow = 1f)
         assertEquals(listOf(255, 255, 255), fill.toList())
         assertEquals(8f, GainmapMath.boost(1f, 0.5f, 8f, 1f), 1e-5f)
     }
 
     @Test fun eachChannelGetsItsOwnValue() {
-        val fill = GainmapMath.fill(floatArrayOf(1f, 0.5f, 0.25f), floatArrayOf(4f, 8f, 8f), floatArrayOf(1f, 1f, 1f), bright = false)
+        val fill = GainmapMath.fill(floatArrayOf(1f, 0.5f, 0.25f), floatArrayOf(4f, 8f, 8f), floatArrayOf(1f, 1f, 1f), glow = 0f)
         assertEquals(listOf(0, 64, 102), fill.toList())
+    }
+
+    @Test fun noGlowIsTheNeutralByte() {
+        for (min in listOf(0.5f, 1f)) for (max in listOf(2f, 8f)) for (gamma in listOf(1f, 0.6f)) {
+            assertEquals(GainmapMath.neutralByte(min, max, gamma), GainmapMath.glowByte(min, max, gamma, 0f))
+        }
+    }
+
+    @Test fun halfAGlowIsHalfTheStops() {
+        // ratioMax 8 is 3 stops; half of that is 1.5 stops, a boost of 2.83.
+        val b = GainmapMath.glowByte(0.5f, 8f, 1f, 0.5f)
+        assertEquals(Math.pow(8.0, 0.5).toFloat(), GainmapMath.boost(b / 255f, 0.5f, 8f, 1f), 0.03f)
+    }
+
+    @Test fun moreGlowNeverGivesLess() {
+        val bytes = (0..50).map { GainmapMath.glowByte(0.5f, 8f, 0.8f, it / 50f) }
+        assertEquals(bytes.sorted(), bytes)
+        assertEquals(255, bytes.last())
+    }
+
+    @Test fun theStrengthScalesEveryGainInStops() {
+        // Half the strength: half the stops, so ratioMax 8 (3 stops) becomes 2.83 and ratioMin 1/2 becomes 0.71.
+        assertEquals(2.828f, GainmapMath.scaled(8f, 0.5f), 0.001f)
+        assertEquals(0.7071f, GainmapMath.scaled(0.5f, 0.5f), 0.001f)
+        assertEquals(1f, GainmapMath.scaled(8f, 0f), 0f)
+        assertEquals(8f, GainmapMath.scaled(8f, 1f), 0f)
+    }
+
+    @Test fun theStrengthLeavesTheBorderBytesAlone() {
+        // The neutral byte and a glow byte mean the same on the scaled ratios: still no boost, still half the stops.
+        val neutral = GainmapMath.neutralByte(0.5f, 8f, 1f)
+        val glow = GainmapMath.glowByte(0.5f, 8f, 1f, 0.5f)
+        val min = GainmapMath.scaled(0.5f, 0.4f)
+        val max = GainmapMath.scaled(8f, 0.4f)
+        assertEquals(1f, GainmapMath.boost(neutral / 255f, min, max, 1f), 0.01f)
+        assertEquals(Math.pow(max.toDouble(), 0.5).toFloat(), GainmapMath.boost(glow / 255f, min, max, 1f), 0.02f)
+    }
+
+    @Test fun theHdrOffsetMovesToTheSdrOne() {
+        assertEquals(0.01f, GainmapMath.scaledEpsilonHdr(0.01f, 0.03f, 0f), 1e-6f)
+        assertEquals(0.02f, GainmapMath.scaledEpsilonHdr(0.01f, 0.03f, 0.5f), 1e-6f)
+        assertEquals(1f / 64, GainmapMath.scaledEpsilonHdr(1f / 64, 1f / 64, 0.3f), 1e-6f)
     }
 }

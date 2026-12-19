@@ -18,6 +18,8 @@ import java.util.Locale
  */
 data class ExportSettings(
     val fraction: Float = BorderLayout.DEFAULT_FRACTION,
+    /** How much of the photo's HDR is kept (0 to 1), in stops. Set per photo; this is the default. */
+    val hdrStrength: Float = 1f,
     val look: BorderLook = BorderLook(),
     val size: ExportSize = ExportSize.Instagram,
     val quality: Int = 95,
@@ -62,23 +64,24 @@ object Exporter {
     /** Every file of one photo, each read back and checked. The photo is decoded once, for all slides. */
     fun encodeAll(context: Context, source: Uri, sourceWidth: Int, sourceHeight: Int, settings: ExportSettings, slides: Int = 0): List<Encoded> {
         val plan = plan(sourceWidth, sourceHeight, settings, slides)
-        // A Story is saved without HDR (see Format.Story); slides are always feed shapes.
-        val look = if (!plan.isCarousel && !settings.format.keepsHdr) settings.look.copy(keepHdr = false) else settings.look
+        // A Story is saved without HDR (see Format.Story); slides are always feed shapes. A strength of 0 is no HDR at all.
+        val sdr = (!plan.isCarousel && !settings.format.keepsHdr) || settings.hdrStrength <= 0f
+        val look = if (sdr) settings.look.copy(keepHdr = false) else settings.look
         val photo = decode(context, source, plan.photoWidth, plan.photoHeight)
         try {
             val sourceGainmap = photo.gainmap?.takeIf { photo.hasGainmap() && look.keepHdr }
-            val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, look.brightBorder) }
+            val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, look.glow) }
             val first = plan.outputs.first()
             // Every slide has the same size, so one Exif serves them all.
             val exif = ExifCopy.segment(context, source, first.width, first.height, settings.keepLocation)
-            return plan.outputs.map { placement -> encodeOne(photo, placement, look, settings.quality, exif, fill) }
+            return plan.outputs.map { placement -> encodeOne(photo, placement, look, settings.hdrStrength, settings.quality, exif, fill) }
         } finally {
             photo.recycle()
         }
     }
 
-    private fun encodeOne(photo: Bitmap, placement: Placement, look: BorderLook, quality: Int, exif: ByteArray?, fill: IntArray?): Encoded {
-        val bordered = BorderRenderer.render(photo, placement, look)
+    private fun encodeOne(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float, quality: Int, exif: ByteArray?, fill: IntArray?): Encoded {
+        val bordered = BorderRenderer.render(photo, placement, look, strength)
         val expected = bordered.gainmap?.takeIf { bordered.hasGainmap() }?.let { GainmapMeta.of(it) }
         val plain = ByteArrayOutputStream(placement.width * placement.height / 4).use {
             check(bordered.compress(Bitmap.CompressFormat.JPEG, quality, it)) { "JPEG encoder failed" }

@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.max
 
-/** What can be wrong with an exported file. */
+/** What can be wrong with an exported file. [BorderNotNeutral]: the border's gain is not the one chosen (plain or glowing). */
 enum class Problem { Unreadable, WrongSize, GainmapLost, MetadataChanged, BorderNotNeutral }
 
 /**
@@ -26,7 +26,7 @@ data class Verification(
     val iso: Boolean,
 ) {
     val ok: Boolean get() = problems.isEmpty()
-    /** The HDR check mark: a gain map, with the same settings, and a border that does not glow. */
+    /** The HDR check mark: a gain map, with the settings meant, and a border with the gain meant. */
     val hdrOk: Boolean get() = hdrExpected && ok
 }
 

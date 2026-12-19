@@ -50,6 +50,7 @@ import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.border.Exporter
+import nl.markmaaktmedia.bordeaux.border.HdrPreview
 import nl.markmaaktmedia.bordeaux.border.Placement
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
 import nl.markmaaktmedia.bordeaux.photo.PhotoProbe
@@ -78,8 +79,20 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int)
     val target = placements.firstOrNull()?.let { (it.width.toFloat() / it.height).coerceIn(MIN_PREVIEW_RATIO, MAX_PREVIEW_RATIO) } ?: 1f
     val ratio by animateFloatAsState(target, BordeauxMotion.spatial(), label = "ratio")
     val colour by animateColorAsState(Color(settings.look.color), BordeauxMotion.colourSpec(), label = "borderColour")
-    val shown = large ?: photo?.thumb
+    // HDR as it will be saved: the strength in the gain map, the border's glow on top. Off for a Story or at 0%.
+    val hdrOn = settings.look.keepHdr && settings.hdrStrength > 0f && (placements.size > 1 || settings.format.keepsHdr)
+    val strength = if (hdrOn) settings.hdrStrength else 0f
+    val base = large ?: photo?.thumb
+    val shown: Bitmap? by produceState(base, base, strength) {
+        val b = base
+        value = if (b == null || !b.hasGainmap() || strength >= 1f) b else withContext(Dispatchers.Default) { HdrPreview.photo(b, strength) }
+    }
+    val glowPatch: Bitmap? by produceState<Bitmap?>(null, base, settings.look.color, settings.look.glow, strength) {
+        val gainmap = base?.takeIf { it.hasGainmap() }?.gainmap
+        value = gainmap?.let { HdrPreview.border(settings.look.color, it, settings.look.glow, strength) }
+    }
     val image = remember(shown) { shown?.asImageBitmap() }
+    val glow = remember(glowPatch) { glowPatch?.asImageBitmap() }
     val pager = rememberPagerState { placements.size.coerceAtLeast(1) }
     LaunchedEffect(photo?.uri) { pager.scrollToPage(0) }
 
@@ -90,16 +103,16 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int)
         ) {
             when {
                 image == null || placements.isEmpty() -> PillSpinner()
-                placements.size == 1 -> Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { PlacedPhoto(image, placements[0], colour) }
+                placements.size == 1 -> Box(Modifier.padding(16.dp), contentAlignment = Alignment.Center) { PlacedPhoto(image, placements[0], colour, glow = glow) }
                 else -> HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 8.dp) { page ->
                     val placement = placements.getOrNull(page)
                     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                        if (placement != null) PlacedPhoto(image, placement, colour)
+                        if (placement != null) PlacedPhoto(image, placement, colour, glow = glow)
                     }
                 }
             }
         }
-        if (image != null && placements.size > 1) SlideRow(image, placements, colour, pager, settings.join)
+        if (image != null && placements.size > 1) SlideRow(image, placements, colour, glow, pager, settings.join)
         // HDR under the photo, not on it: a mark on the preview took room from the photo and the border.
         if (photo != null) Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (photo.hdr) Text(
@@ -124,7 +137,7 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int)
  * reads as one; framed ones stand apart. The slide in the pager is lit, a tap on another goes there.
  */
 @Composable
-private fun SlideRow(image: ImageBitmap, placements: List<Placement>, colour: Color, pager: PagerState, join: SlideJoin) {
+private fun SlideRow(image: ImageBitmap, placements: List<Placement>, colour: Color, glow: ImageBitmap?, pager: PagerState, join: SlideJoin) {
     val scope = rememberCoroutineScope()
     val gap = if (join == SlideJoin.Seamless) 2.dp else 6.dp
     // Small enough to read as a row of the whole post, narrower only when twenty of them need the room.
@@ -141,7 +154,7 @@ private fun SlideRow(image: ImageBitmap, placements: List<Placement>, colour: Co
                     .semantics { contentDescription = label }
                     .bouncyClickable { scope.launch { pager.animateScrollToPage(i) } },
             ) {
-                PlacedPhoto(image, placement, colour, shadow = false)
+                PlacedPhoto(image, placement, colour, shadow = false, glow = glow)
             }
         }
     }
@@ -151,12 +164,25 @@ private val MiniWidth = 64.dp
 
 /** [image] where [placement] puts it, showing only through the placement's window, on a field of [colour]. */
 @Composable
-internal fun PlacedPhoto(image: ImageBitmap, placement: Placement, colour: Color, modifier: Modifier = Modifier, shadow: Boolean = true) {
+internal fun PlacedPhoto(
+    image: ImageBitmap,
+    placement: Placement,
+    colour: Color,
+    modifier: Modifier = Modifier,
+    shadow: Boolean = true,
+    /** The border colour with its HDR glow (see [HdrPreview.border]), stretched over the frame; null for a plain border. */
+    glow: ImageBitmap? = null,
+) {
     Canvas(
         modifier.aspectRatio(placement.width.toFloat() / placement.height)
             .then(if (shadow) Modifier.shadow(6.dp, PhotoShape) else Modifier)
             .background(colour),
     ) {
+        if (glow != null) drawImage(
+            glow,
+            dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+            filterQuality = FilterQuality.None,
+        )
         val s = size.width / placement.width
         val window = placement.window
         if (!window.isEmpty) clipRect(window.left * s, window.top * s, window.right * s, window.bottom * s) {

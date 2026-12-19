@@ -1,6 +1,8 @@
 package nl.markmaaktmedia.bordeaux
 
 import android.net.Uri
+import nl.markmaaktmedia.bordeaux.border.BorderLook
+import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.photo.PickedPhoto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,5 +65,22 @@ class PhotosStateTest {
         assertTrue(b !in left.slides)
         // The last one taken out: the one before it is shown.
         assertEquals(b, s.copy(selected = 2).without(c).current?.uri)
+    }
+
+    @Test fun aPhotosOwnHdrOnlyChangesThatPhoto() {
+        val defaults = ExportSettings(hdrStrength = 0.8f, look = BorderLook(glow = 0.2f))
+        val s = PhotosState(chosen = listOf(a, b), photos = listOf(photo(a), photo(b)), hdr = mapOf(a to HdrChoice(strength = 0.4f)))
+        assertEquals(0.4f, s.settingsFor(photo(a), defaults).hdrStrength)
+        // What a photo did not change follows the default.
+        assertEquals(0.2f, s.settingsFor(photo(a), defaults).look.glow)
+        assertEquals(defaults, s.settingsFor(photo(b), defaults))
+        val job = s.job(s.photos, defaults)
+        assertEquals(0.4f, job.settingsOf(a).hdrStrength)
+        assertEquals(0.8f, job.settingsOf(b).hdrStrength)
+    }
+
+    @Test fun takingAPhotoOutForgetsItsHdr() {
+        val s = PhotosState(chosen = listOf(a), photos = listOf(photo(a)), hdr = mapOf(a to HdrChoice(glow = 1f)))
+        assertTrue(s.without(a).hdr.isEmpty())
     }
 }

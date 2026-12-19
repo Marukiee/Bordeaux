@@ -12,15 +12,19 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** What the border looks like. [color] is an sRGB ARGB int. */
-data class BorderLook(val color: Int = Color.WHITE, val keepHdr: Boolean = true, val brightBorder: Boolean = false)
+/**
+ * What the border looks like. [color] is an sRGB ARGB int. [glow] (0 to 1) is how bright the border is on an HDR
+ * screen: 0 is plain white, exactly what SDR screens show; 1 is as bright as the brightest part of the photo.
+ */
+data class BorderLook(val color: Int = Color.WHITE, val keepHdr: Boolean = true, val glow: Float = 0f)
 
 /**
  * Puts the border around a photo, the gain map included.
  *
- * The base image is the border colour with the photo on it. The gain map gets the same layout at its own scale: the
- * value that leaves the base as it is ([GainmapMath.neutralByte]) under the border, the photo's own gain map under the
- * photo. Without that the border would glow (a gain of more than 1) or turn grey (less than 1) on an HDR screen.
+ * The base image is the border colour with the photo on it. The gain map gets the same layout at its own scale: under
+ * the border the value for the chosen glow ([GainmapMath.glowByte]; with none, the value that leaves the base as it
+ * is), under the photo its own gain map. A value picked by chance would make the border glow or turn grey on an HDR
+ * screen. The HDR strength goes into the ratios, not the pixels ([withStrength]).
  * The pixels of the gain map are copied as bytes, never drawn: drawing converts colours and blends, and that would
  * change values that are not colours at all.
  */
@@ -29,7 +33,7 @@ object BorderRenderer {
      * [photo] must already have [placement]'s photo size; decode it at that size. Only the part inside the placement's
      * window is drawn, so one decoded panorama serves every slide of a carousel.
      */
-    fun render(photo: Bitmap, placement: Placement, look: BorderLook): Bitmap {
+    fun render(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float = 1f): Bitmap {
         val space = outputSpace(photo.colorSpace)
         val base = Bitmap.createBitmap(placement.width, placement.height, Bitmap.Config.ARGB_8888, false, space)
         // In the photo's own colour space, so white is white in Display P3 as well.
@@ -46,12 +50,12 @@ object BorderRenderer {
         }
         val gainmap = photo.gainmap
         if (look.keepHdr && photo.hasGainmap() && gainmap != null) {
-            gainmap(gainmap, photo, placement, look.brightBorder)?.let { base.gainmap = it }
+            gainmap(gainmap, photo, placement, look.glow)?.let { base.gainmap = withStrength(it, gainmap, strength) }
         }
         return base
     }
 
-    private fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, bright: Boolean): Gainmap? {
+    private fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, glow: Float): Gainmap? {
         var contents = source.gainmapContents
         val single = contents.config == Bitmap.Config.ALPHA_8
         if (!single && contents.config != Bitmap.Config.ARGB_8888) contents = contents.copy(Bitmap.Config.ARGB_8888, false) ?: return null
@@ -68,12 +72,12 @@ object BorderRenderer {
         val top = (window.top * sy).roundToInt().coerceIn(0, height)
         val bottom = (window.bottom * sy).roundToInt().coerceIn(0, height)
 
-        val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, bright)
+        val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, glow)
         val out = if (single) Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
             else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, false, contents.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
         val bpp = if (single) 1 else 4
         val dst = ByteArray(out.rowBytes * height)
-        // The border: every pixel the neutral value (RGBA order in memory for ARGB_8888).
+        // The border: every pixel the same value (RGBA order in memory for ARGB_8888).
         for (row in 0 until height) {
             val start = row * out.rowBytes
             if (single) dst.fill(fill[0].toByte(), start, start + width)
@@ -103,6 +107,26 @@ object BorderRenderer {
     fun outputSpace(space: ColorSpace?): ColorSpace {
         val keep = setOf(ColorSpace.Named.SRGB, ColorSpace.Named.DISPLAY_P3, ColorSpace.Named.ADOBE_RGB, ColorSpace.Named.DCI_P3)
         return keep.map { ColorSpace.get(it) }.firstOrNull { it == space } ?: ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+    }
+
+    /**
+     * [target] with the HDR strength [strength] in its ratios and HDR offset, the rest taken from [source]. The display
+     * ratios stay, so a screen weighs the map as before and shows exactly [strength] times the stops of the original.
+     */
+    fun withStrength(target: Gainmap, source: Gainmap, strength: Float): Gainmap {
+        if (strength >= 1f) return target
+        val min = source.ratioMin
+        val max = source.ratioMax
+        val sdr = source.epsilonSdr
+        val hdr = source.epsilonHdr
+        target.setRatioMin(GainmapMath.scaled(min[0], strength), GainmapMath.scaled(min[1], strength), GainmapMath.scaled(min[2], strength))
+        target.setRatioMax(GainmapMath.scaled(max[0], strength), GainmapMath.scaled(max[1], strength), GainmapMath.scaled(max[2], strength))
+        target.setEpsilonHdr(
+            GainmapMath.scaledEpsilonHdr(sdr[0], hdr[0], strength),
+            GainmapMath.scaledEpsilonHdr(sdr[1], hdr[1], strength),
+            GainmapMath.scaledEpsilonHdr(sdr[2], hdr[2], strength),
+        )
+        return target
     }
 
     /** A gain map with [contents] and every setting of [source]: ratios, gamma, epsilons, display ratios, and on newer phones direction and primaries. */

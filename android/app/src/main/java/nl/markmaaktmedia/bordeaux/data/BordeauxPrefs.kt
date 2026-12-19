@@ -35,7 +35,10 @@ class BordeauxPrefs(private val context: Context) {
         val size = stringPreferencesKey("export_size")
         val quality = intPreferencesKey("jpeg_quality")
         val keepHdr = booleanPreferencesKey("keep_hdr")
+        // The on/off "bright border" from before the glow slider; on counts as a full glow.
         val bright = booleanPreferencesKey("bright_border")
+        val glow = floatPreferencesKey("border_glow")
+        val strength = floatPreferencesKey("hdr_strength")
         val keepLocation = booleanPreferencesKey("keep_location")
         val format = stringPreferencesKey("format")
         val fit = stringPreferencesKey("slide_fit")
@@ -53,10 +56,11 @@ class BordeauxPrefs(private val context: Context) {
         val d = ExportSettings()
         ExportSettings(
             fraction = p[K.fraction] ?: d.fraction,
+            hdrStrength = p[K.strength] ?: d.hdrStrength,
             look = BorderLook(
                 color = p[K.colour] ?: d.look.color,
                 keepHdr = p[K.keepHdr] ?: d.look.keepHdr,
-                brightBorder = p[K.bright] ?: d.look.brightBorder,
+                glow = p[K.glow] ?: if (p[K.bright] == true) 1f else d.look.glow,
             ),
             size = p[K.size]?.let { runCatching { ExportSize.valueOf(it) }.getOrNull() } ?: d.size,
             quality = p[K.quality] ?: d.quality,
@@ -71,7 +75,8 @@ class BordeauxPrefs(private val context: Context) {
     suspend fun setSize(v: ExportSize) = edit { it[K.size] = v.name }
     suspend fun setQuality(v: Int) = edit { it[K.quality] = v }
     suspend fun setKeepHdr(v: Boolean) = edit { it[K.keepHdr] = v }
-    suspend fun setBrightBorder(v: Boolean) = edit { it[K.bright] = v }
+    suspend fun setGlow(v: Float) = edit { it[K.glow] = v }
+    suspend fun setHdrStrength(v: Float) = edit { it[K.strength] = v }
     suspend fun setKeepLocation(v: Boolean) = edit { it[K.keepLocation] = v }
     suspend fun setFormat(v: Format) = edit { it[K.format] = v.name }
     suspend fun setFit(v: SlideFit) = edit { it[K.fit] = v.name }

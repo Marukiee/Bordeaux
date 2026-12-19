@@ -82,8 +82,6 @@
     <string name="settings_export_summary_hdr">HDR, quality %1$d</string>
     <string name="settings_keep_hdr">Keep HDR</string>
     <string name="settings_keep_hdr_sub">Write the gain map, so the photo stays HDR on Instagram</string>
-    <string name="settings_bright_border">Bright border</string>
-    <string name="settings_bright_border_sub">The border lights up on HDR screens, as bright as the brightest part of the photo</string>
     <string name="settings_remove_location">Remove location</string>
     <string name="settings_remove_location_sub">Takes the GPS position out of the saved photo. Date and camera stay in.</string>
     <string name="settings_quality">JPEG quality</string>
@@ -157,4 +155,18 @@
     <string name="gallery_none_keeper">Nothing from Keeper</string>
     <string name="gallery_none_keeper_body">Keeper puts the photos you chose in Pictures/Keeper. There is nothing there yet.</string>
     <string name="gallery_show_all">Show all photos</string>
+
+    <!-- HDR per photo, with the defaults in Settings -->
+    <string name="badge_sdr" translatable="false">SDR</string>
+    <string name="hdr_title">HDR of this photo</string>
+    <string name="hdr_strength">HDR strength</string>
+    <string name="border_glow">Border brightness</string>
+    <string name="border_glow_low">White</string>
+    <string name="border_glow_high">As bright as the photo</string>
+    <string name="hdr_default">Default %1$s</string>
+    <string name="hdr_note">For this photo only; the defaults for every photo are in Settings, Export. On a screen without HDR the border stays plain white.</string>
+    <string name="settings_hdr_strength_sub" formatted="false">The default for every photo: how much of its HDR stays. 0% saves plain SDR.</string>
+    <string name="settings_glow_sub" formatted="false">The default for every photo: how bright the border is on an HDR screen. 0% is plain white, 100% as bright as the brightest part of the photo.</string>
+    <string name="export_hdr_ok_glow">Gain map kept, the border as bright as you chose. Stays HDR on Instagram.</string>
+    <string name="export_sdr_strength" formatted="false">Saved without HDR: the HDR strength is 0%.</string>
 </resources>

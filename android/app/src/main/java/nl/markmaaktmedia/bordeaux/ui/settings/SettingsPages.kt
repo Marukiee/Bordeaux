@@ -10,9 +10,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +28,7 @@ import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
+import nl.markmaaktmedia.bordeaux.ui.PercentSlider
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
 import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
@@ -100,16 +106,23 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
 
     SettingsPageFrame(stringResource(R.string.settings_export), onBack, contentPadding) {
         SectionHeader(stringResource(R.string.badge_hdr))
+        // The sliders move at once and are saved when let go, so a drag is not fifty writes.
+        var strength by remember(settings.hdrStrength) { mutableFloatStateOf(settings.hdrStrength) }
+        var glow by remember(settings.look.glow) { mutableFloatStateOf(settings.look.glow) }
         SettingsGroup {
             SwitchRow(
-                0, 2, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
+                0, 3, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
                 settings.look.keepHdr, { scope.launch { prefs.setKeepHdr(it) } },
             )
-            // Only means something while the gain map is written.
-            SwitchRow(
-                1, 2, BordeauxIcons.Bright, stringResource(R.string.settings_bright_border), stringResource(R.string.settings_bright_border_sub),
-                settings.look.brightBorder, { scope.launch { prefs.setBrightBorder(it) } }, enabled = settings.look.keepHdr,
-            )
+            // These two only mean something while the gain map is written.
+            ContentRow(1, 3, BordeauxIcons.Hdr, stringResource(R.string.hdr_strength)) {
+                DefaultSlider(strength, { strength = it }, { scope.launch { prefs.setHdrStrength(strength) } },
+                    stringResource(R.string.badge_sdr), stringResource(R.string.badge_hdr), stringResource(R.string.settings_hdr_strength_sub), settings.look.keepHdr)
+            }
+            ContentRow(2, 3, BordeauxIcons.Bright, stringResource(R.string.border_glow)) {
+                DefaultSlider(glow, { glow = it }, { scope.launch { prefs.setGlow(glow) } },
+                    stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr)
+            }
         }
         Spacer(Modifier.height(12.dp))
         SettingsGroup {
@@ -121,5 +134,14 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                 !settings.keepLocation, { scope.launch { prefs.setKeepLocation(!it) } },
             )
         }
+    }
+}
+
+/** A default as a percent slider with a line under it on what it does. */
+@Composable
+private fun DefaultSlider(value: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, start: String, end: String, note: String, enabled: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PercentSlider(value, onChange, start, end, onFinished, enabled)
+        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

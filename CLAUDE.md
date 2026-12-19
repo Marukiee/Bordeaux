@@ -76,6 +76,13 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
 - Neutrale gain map-waarde per kanaal: `G = pow(t, 1/gamma)` met `t = -ln(ratioMin) / (ln(ratioMax) - ln(ratioMin))`.
   Android's `Gainmap.gamma` is de decode-exponent (Skia `SkXmp.cpp` zet `1/gamma` uit de XMP om). `GainmapMath.neutralByte`
   kiest de byte die het dichtst bij boost 1,0 uitkomt.
+- **HDR-sterkte** (per foto, standaard in Instellingen, Mark 2026-12-19, zoals Keeper): alle gains in stops keer de
+  sterkte, dus `ratioMin/ratioMax` tot de macht s en `epsilonHdr` schuift naar `epsilonSdr` (Keepers `GainMapMeta.scaled`).
+  De pixels van de gain map en de display-ratio's blijven. De neutrale byte verandert daardoor niet. 0% is gewoon SDR.
+- **Felheid van de rand** (`BorderLook.glow`, per foto, standaard 0%): de rand krijgt `glow` keer de stops van `ratioMax`
+  (`GainmapMath.glowByte`; 0 is de neutrale byte, 100% is 255). Reden: naast HDR-hoge lichten oogt SDR-wit grijs.
+  `ExportCheck` vergelijkt de rand met de gekozen byte. Het voorbeeld tekent de rand als klein wit vlak met diezelfde
+  gain map (`HdrPreview.border`). Schuiven in stappen van 2% (Mark wilde fijner dan 5%).
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
 - Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). MediaStore en de Photo Picker
@@ -129,3 +136,6 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   de strip van de editor (`PhotosState.chosen`, in tikvolgorde, ook als het inlezen in een andere volgorde klaar is); de
   editor ligt eroverheen en de terugpijl, de systeem-terugknop en de + gaan terug naar de galerij. Zonder foto's in de strip
   komt de galerij vanzelf terug. HDR staat als tekst op de strip en onder het voorbeeld, niet meer als pil.
+- 2026-12-19: HDR-sterkte en felheid van de rand per foto, met de standaard in Instellingen, Export. Wijkt een foto af,
+  dan staat er "Standaard X%" naast de schuif, en een tik zet hem terug. De oude schakelaar "Felle rand" (`bright_border`)
+  telt als 100% tot er een eigen standaard is opgeslagen.

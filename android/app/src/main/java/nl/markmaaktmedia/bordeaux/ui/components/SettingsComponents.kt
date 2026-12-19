@@ -179,12 +179,21 @@ fun InfoRow(index: Int, total: Int, icon: Painter, title: String, value: String)
 
 /** A row holding arbitrary content, like a segmented control under a title. */
 @Composable
-fun ContentRow(index: Int, total: Int, icon: Painter, title: String, content: @Composable () -> Unit) {
+fun ContentRow(
+    index: Int,
+    total: Int,
+    icon: Painter,
+    title: String,
+    /** Sits at the end of the title line, such as a way back to the default. */
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     GroupedRow(index, total) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 RowIcon(icon)
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                trailing?.invoke()
             }
             content()
         }

@@ -76,8 +76,6 @@
     <string name="settings_export_summary_hdr">HDR, kwaliteit %1$d</string>
     <string name="settings_keep_hdr">HDR behouden</string>
     <string name="settings_keep_hdr_sub">Schrijf de gain map mee, zodat de foto HDR blijft op Instagram</string>
-    <string name="settings_bright_border">Felle rand</string>
-    <string name="settings_bright_border_sub">De rand licht op op HDR-schermen, zo fel als het felste deel van de foto</string>
     <string name="settings_remove_location">Locatie weghalen</string>
     <string name="settings_remove_location_sub">Haalt de GPS-positie uit de opgeslagen foto. Datum en camera blijven erin.</string>
     <string name="settings_quality">JPEG-kwaliteit</string>
@@ -150,4 +148,17 @@
     <string name="gallery_none_keeper">Niets uit Keeper</string>
     <string name="gallery_none_keeper_body">Keeper zet de foto\'s die je koos in Pictures/Keeper. Daar staat nog niets.</string>
     <string name="gallery_show_all">Alle foto\'s tonen</string>
+
+    <!-- HDR per photo, with the defaults in Settings -->
+    <string name="hdr_title">HDR van deze foto</string>
+    <string name="hdr_strength">HDR-sterkte</string>
+    <string name="border_glow">Felheid van de rand</string>
+    <string name="border_glow_low">Wit</string>
+    <string name="border_glow_high">Zo fel als de foto</string>
+    <string name="hdr_default">Standaard %1$s</string>
+    <string name="hdr_note">Alleen voor deze foto; de standaard voor elke foto staat in Instellingen, Export. Op een scherm zonder HDR blijft de rand gewoon wit.</string>
+    <string name="settings_hdr_strength_sub" formatted="false">De standaard voor elke foto: hoeveel van de HDR blijft. Bij 0% wordt het gewone SDR.</string>
+    <string name="settings_glow_sub" formatted="false">De standaard voor elke foto: hoe fel de rand is op een HDR-scherm. 0% is gewoon wit, 100% zo fel als het felste deel van de foto.</string>
+    <string name="export_hdr_ok_glow">Gain map behouden, de rand zo fel als je koos. Blijft HDR op Instagram.</string>
+    <string name="export_sdr_strength" formatted="false">Bewaard zonder HDR: de HDR-sterkte staat op 0%.</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import nl.markmaaktmedia.bordeaux.ExportState
+import nl.markmaaktmedia.bordeaux.HdrChoice
 import nl.markmaaktmedia.bordeaux.PhotosState
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.BorderLook
@@ -88,6 +89,13 @@ class ScreensScreenshotTest {
             slides = mapOf(uri to 3),
         )
         shot("photos-carousel", ThemeMode.LIGHT, 0) { PhotosScreen(state, ExportSettings(), PhotosActions(), padding) }
+    }
+
+    /** A photo with its own HDR: strength and glow differ from the defaults, so both say what the default is. */
+    @Test fun photosOwnHdr() {
+        RuntimeEnvironment.setQualifiers("+h2000dp")
+        val state = picked().let { it.copy(hdr = mapOf(it.photos[0].uri to HdrChoice(strength = 0.7f, glow = 0.4f))) }
+        shot("photos-hdr", ThemeMode.LIGHT, 0) { PhotosScreen(state, ExportSettings(), PhotosActions(), padding) }
     }
 
     @Test fun settingsLight() = shot("settings", ThemeMode.LIGHT, 1) { SettingsScreen({}, padding) }

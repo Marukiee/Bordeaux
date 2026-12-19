@@ -98,12 +98,50 @@ class BorderExportTest {
         assertTrue(out.verification.hdrOk)
     }
 
-    @Test fun brightBorderUsesTheFullBoost() {
+    @Test fun aFullGlowUsesTheFullBoost() {
         val src = hdrSource("bright.jpg")
-        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(brightBorder = true)))
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(glow = 1f)))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.verification.borderChecked)
         val back = decode(out.bytes)
         assertTrue(gainAt(back, out.placement.width / 2, out.placement.photoY / 2) > 250)
+    }
+
+    @Test fun halfAGlowIsCheckedAgainstItsOwnValue() {
+        val src = hdrSource("glow.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(glow = 0.5f)))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.verification.borderChecked)
+        val expected = GainmapMath.glowByte(0.5f, 8f, 1f, 0.5f)
+        assertTrue("brighter than neutral", expected > neutral + 20)
+        val back = decode(out.bytes)
+        assertEquals(expected.toDouble(), gainAt(back, out.placement.width / 2, out.placement.photoY / 2).toDouble(), 3.0)
+    }
+
+    @Test fun halfTheStrengthHalvesTheStops() {
+        val src = hdrSource("strength.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, hdrStrength = 0.5f))
+        val v = out.verification
+        assertTrue("problems: ${v.problems}", v.ok)
+        assertTrue(v.hdrOk)
+        assertTrue(v.borderChecked)
+        val back = decode(out.bytes)
+        val g = back.gainmap!!
+        assertEquals(Math.sqrt(8.0).toFloat(), g.ratioMax[0], 0.05f)
+        assertEquals(Math.sqrt(0.5).toFloat(), g.ratioMin[0], 0.01f)
+        // The display ratios stay, so a screen weighs the map as before; the pixels of the map are the photo's own.
+        assertEquals(4f, g.displayRatioForFullHdr, 0.04f)
+        val p = out.placement
+        assertEquals("border still neutral", neutral.toDouble(), gainAt(back, p.width / 2, p.photoY / 2).toDouble(), 3.0)
+        assertEquals("photo background", 140.0, gainAt(back, p.photoX + p.photoWidth / 10, p.photoY + p.photoHeight / 10).toDouble(), 4.0)
+    }
+
+    @Test fun noStrengthIsPlainSdr() {
+        val src = hdrSource("strength-0.jpg")
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(hdrStrength = 0f))
+        assertTrue(out.verification.ok)
+        assertFalse(out.verification.hdrExpected)
+        assertFalse(decode(out.bytes).hasGainmap())
     }
 
     @Test fun keepHdrOffGivesAPlainJpeg() {

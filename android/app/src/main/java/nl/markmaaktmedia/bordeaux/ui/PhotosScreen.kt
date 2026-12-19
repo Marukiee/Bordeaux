@@ -86,8 +86,12 @@ fun PhotosScreen(
 
     // The slider moves the preview at once and is saved when let go, so a drag is not a hundred writes.
     var fraction by remember(settings.fraction) { mutableFloatStateOf(settings.fraction) }
-    val live = settings.copy(fraction = fraction)
+    // The defaults with the width being dragged; Save all works out each photo's own HDR from these.
+    val base = settings.copy(fraction = fraction)
+    // What the photo on screen is saved with: the same, with its own HDR strength and glow where it has them.
+    val live = state.settingsFor(current, base)
     val slides = current?.let { state.slidesOf(it) } ?: 0
+    val carousel = slides >= CarouselLayout.MIN_SLIDES
     val working = state.export is ExportState.Working
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,17 +110,21 @@ fun PhotosScreen(
             if (current != null && CarouselLayout.isPanorama(current.width, current.height)) item(key = "panorama") {
                 PanoramaControls(current, slides, live, actions)
             }
+            // Only where there is HDR to tune: a photo with a gain map, saved with it.
+            if (current?.hdr == true && settings.look.keepHdr && (carousel || live.format.keepsHdr)) item(key = "hdr") {
+                HdrControls(live, settings, actions)
+            }
             item(key = "border") {
                 BorderControls(
                     fraction = fraction,
                     onFraction = { fraction = it },
                     onFractionDone = { actions.setFraction(fraction) },
                     settings = live,
-                    carousel = slides >= CarouselLayout.MIN_SLIDES,
+                    carousel = carousel,
                     actions = actions,
                 )
             }
-            if (current != null) item(key = "save") { SaveArea(state, current, live, actions) }
+            if (current != null) item(key = "save") { SaveArea(state, current, base, actions) }
             item { NextStepNote() }
         }
     }
@@ -145,6 +153,9 @@ class PhotosActions(
     val setColour: (Int) -> Unit = {},
     val setSize: (ExportSize) -> Unit = {},
     val setFormat: (Format) -> Unit = {},
+    /** The HDR strength and border glow of the photo on screen. */
+    val setStrength: (Float) -> Unit = {},
+    val setGlow: (Float) -> Unit = {},
     val setSlides: (Int) -> Unit = {},
     val setFit: (SlideFit) -> Unit = {},
     val setJoin: (SlideJoin) -> Unit = {},

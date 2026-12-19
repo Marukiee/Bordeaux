@@ -38,6 +38,8 @@ data class PhotosState(
     val unreadable: Int = 0,
     /** Panoramas cut into a carousel, with their number of slides. A photo that is not here is saved as one file. */
     val slides: Map<Uri, Int> = emptyMap(),
+    /** HDR strength and border glow chosen for one photo. What is not here follows the defaults in Settings. */
+    val hdr: Map<Uri, HdrChoice> = emptyMap(),
     val export: ExportState = ExportState.Idle,
     /** The editor is open. Otherwise the Photos tab is the gallery, where the photos are chosen. */
     val editing: Boolean = false,
@@ -48,6 +50,10 @@ data class PhotosState(
     val current: PickedPhoto? get() = photos.getOrNull(selected)
 
     fun slidesOf(photo: PickedPhoto): Int = slides[photo.uri] ?: 0
+
+    /** [defaults] with this photo's own HDR strength and border glow, where it has them. */
+    fun settingsFor(photo: PickedPhoto?, defaults: ExportSettings): ExportSettings =
+        photo?.let { hdr[it.uri] }?.applyTo(defaults) ?: defaults
 
     /** One chosen photo read, or null when Android could not read it. It takes its place in the order of tapping. */
     fun read(uri: Uri, photo: PickedPhoto?): PhotosState {
@@ -74,17 +80,31 @@ data class PhotosState(
             // The photo on screen stays; when it was the one taken out, the next one moves into its place.
             selected = if (at >= 0) at else selected.coerceAtMost((left.size - 1).coerceAtLeast(0)),
             slides = slides - uri,
+            hdr = hdr - uri,
             editing = editing && stillChosen.isNotEmpty(),
         )
     }
 
     /** What saving [photos] with [settings] would be, to compare with what was saved. */
-    fun job(photos: List<PickedPhoto>, settings: ExportSettings) =
-        ExportJob(photos.map { it.uri }, settings, photos.associate { it.uri to slidesOf(it) })
+    fun job(photos: List<PickedPhoto>, settings: ExportSettings) = ExportJob(
+        photos.map { it.uri }, settings, photos.associate { it.uri to slidesOf(it) },
+        photos.associate { it.uri to settingsFor(it, settings).let { s -> HdrChoice(s.hdrStrength, s.look.glow) } },
+    )
 }
 
-/** Which photos were saved, with which settings and slide counts. A result shows only while all of that still holds. */
-data class ExportJob(val sources: List<Uri>, val settings: ExportSettings, val slides: Map<Uri, Int>)
+/** A photo's own HDR strength and border glow (0 to 1); null follows the default. */
+data class HdrChoice(val strength: Float? = null, val glow: Float? = null) {
+    fun applyTo(d: ExportSettings) = d.copy(hdrStrength = strength ?: d.hdrStrength, look = d.look.copy(glow = glow ?: d.look.glow))
+}
+
+/**
+ * Which photos were saved, with which settings, slide counts and HDR per photo. A result shows only while all of that
+ * still holds.
+ */
+data class ExportJob(val sources: List<Uri>, val settings: ExportSettings, val slides: Map<Uri, Int>, val hdr: Map<Uri, HdrChoice> = emptyMap()) {
+    /** The settings one photo is saved with. */
+    fun settingsOf(uri: Uri): ExportSettings = hdr[uri]?.applyTo(settings) ?: settings
+}
 
 /** Saving one photo or all of them, one photo after the other. */
 sealed interface ExportState {
@@ -163,6 +183,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() = _state.update { PhotosState() }
 
+    /** The HDR strength of the photo on screen; the default again is no choice of its own. */
+    fun setStrength(v: Float) = own { it.copy(strength = v.takeIf { v != settings.value.hdrStrength }) }
+
+    /** How bright the border of the photo on screen is on an HDR screen; the default again is no choice of its own. */
+    fun setGlow(v: Float) = own { it.copy(glow = v.takeIf { v != settings.value.look.glow }) }
+
+    private fun own(change: (HdrChoice) -> HdrChoice) = _state.update { s ->
+        val uri = s.current?.uri ?: return@update s
+        val next = change(s.hdr[uri] ?: HdrChoice())
+        s.copy(hdr = if (next == HdrChoice()) s.hdr - uri else s.hdr + (uri to next))
+    }
+
+    fun setDefaultStrength(v: Float) = viewModelScope.launch { prefs.setHdrStrength(v) }
+    fun setDefaultGlow(v: Float) = viewModelScope.launch { prefs.setGlow(v) }
+
     fun setFraction(v: Float) = viewModelScope.launch { prefs.setFraction(v) }
     fun setColour(v: Int) = viewModelScope.launch { prefs.setColour(v) }
     fun setSize(v: ExportSize) = viewModelScope.launch { prefs.setSize(v) }
@@ -189,7 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val outcome = try {
                 photos.forEachIndexed { i, photo ->
                     results += withContext(Dispatchers.Default) {
-                        Exporter.export(app, photo.uri, photo.width, photo.height, job.settings, job.slides[photo.uri] ?: 0)
+                        Exporter.export(app, photo.uri, photo.width, photo.height, job.settingsOf(photo.uri), job.slides[photo.uri] ?: 0)
                     }
                     _state.update { it.copy(export = ExportState.Working(job, i + 1)) }
                 }

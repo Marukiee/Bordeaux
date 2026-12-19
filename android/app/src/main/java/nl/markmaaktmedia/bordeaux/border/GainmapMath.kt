@@ -5,6 +5,7 @@ import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -50,7 +51,32 @@ object GainmapMath {
             .minBy { abs(ln(boost(it / 255f, ratioMin, ratioMax, gamma).toDouble())) }
     }
 
-    /** The neutral byte for each of r, g and b; [bright] gives the full boost (255) instead. */
-    fun fill(ratioMin: FloatArray, ratioMax: FloatArray, gamma: FloatArray, bright: Boolean): IntArray =
-        IntArray(3) { c -> if (bright) 255 else neutralByte(ratioMin[c], ratioMax[c], gamma[c]) }
+    /**
+     * The byte for a border that glows [glow] (0 to 1) of the way from no boost to the map's full boost, measured in
+     * stops: 0 is [neutralByte], 1 is 255, a half is half as many stops as the brightest part of the photo can get.
+     * Scaling the ratios for the HDR strength ([scaled]) leaves this byte as it is: the glow scales with the photo.
+     */
+    fun glowByte(ratioMin: Float, ratioMax: Float, gamma: Float, glow: Float): Int {
+        if (glow <= 0f) return neutralByte(ratioMin, ratioMax, gamma)
+        if (glow >= 1f) return 255
+        val lo = ln(ratioMin.toDouble())
+        val hi = ln(ratioMax.toDouble())
+        if (!(hi > lo) || !(gamma > 0f)) return neutralByte(ratioMin, ratioMax, gamma)
+        val wanted = glow * max(hi, 0.0)
+        return (0..255).minBy { abs(ln(boost(it / 255f, ratioMin, ratioMax, gamma).toDouble()) - wanted) }
+    }
+
+    /** The border byte for each of r, g and b. */
+    fun fill(ratioMin: FloatArray, ratioMax: FloatArray, gamma: FloatArray, glow: Float): IntArray =
+        IntArray(3) { c -> glowByte(ratioMin[c], ratioMax[c], gamma[c], glow) }
+
+    /**
+     * A ratio with the HDR strength [strength] (0 to 1) worked in: every gain, in stops, times the strength, as Keeper
+     * does it. 1 leaves the photo as the camera made it, 0 turns the gain map off.
+     */
+    fun scaled(ratio: Float, strength: Float): Float = ratio.toDouble().pow(strength.coerceIn(0f, 1f).toDouble()).toFloat()
+
+    /** The HDR offset moves towards the SDR one with the strength, so 0 is exactly the SDR picture. Equal offsets, as phones write, stay. */
+    fun scaledEpsilonHdr(epsilonSdr: Float, epsilonHdr: Float, strength: Float): Float =
+        epsilonSdr + strength.coerceIn(0f, 1f) * (epsilonHdr - epsilonSdr)
 }

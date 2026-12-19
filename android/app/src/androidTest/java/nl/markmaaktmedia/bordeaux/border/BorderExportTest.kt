@@ -2,8 +2,10 @@ package nl.markmaaktmedia.bordeaux.border
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -23,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 
 /**
  * The border pipeline end to end on a real Android: Ultra HDR in, border, Ultra HDR out, read back. HDR itself cannot be
@@ -232,6 +235,29 @@ class BorderExportTest {
         Log.i("BorderExportTest", "12 MP to Instagram in $ms ms")
         assertTrue(out.verification.ok)
         assertTrue("took $ms ms", ms < 10_000)
+    }
+
+    /**
+     * A wire two pixels thick across a 3600 x 2700 photo, saved for Instagram: a factor of 3.5. ImageDecoder's own
+     * target size kept every third row, and wires came out dashed (Mark, 2026-12-19). Now every column has the wire.
+     */
+    @Test fun thinLinesStayWhole() {
+        val w = 3600
+        val h = 2700
+        val photo = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        Canvas(photo).drawLine(0f, 1200f, w.toFloat(), 1290f, Paint().apply { color = Color.BLACK; strokeWidth = 2f; isAntiAlias = false })
+        val src = File(context.cacheDir, "wires.jpg").also { f -> f.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 100, it) } }
+        val out = Exporter.encode(context, Uri.fromFile(src), w, h, ExportSettings())
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        val back = decode(out.bytes)
+        val p = out.placement
+        val s = p.photoWidth.toDouble() / w
+        val darkest = (p.photoX + 4 until p.photoX + p.photoWidth - 4).map { x ->
+            val y = p.photoY + ((1201 + 90.0 * (x - p.photoX) / p.photoWidth) * s).roundToInt()
+            (y - 4..y + 4).minOf { Color.red(back.getPixel(x, it)) }
+        }
+        Log.i("BorderExportTest", "wire: darkest ${darkest.min()}, lightest ${darkest.max()}")
+        assertTrue("gaps in the wire: ${darkest.count { it >= 200 }} of ${darkest.size}", darkest.all { it < 200 })
     }
 
     /** [file] with Exif in front, as a camera writes it: date, make, a location and [orientation]. */

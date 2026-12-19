@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import nl.markmaaktmedia.bordeaux.border.Resample
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -62,14 +63,16 @@ object PhotoProbe {
         null
     }
 
-    private fun decode(resolver: ContentResolver, uri: Uri, edge: Int, header: (Int, Int, String) -> Unit): Bitmap =
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
-            header(info.size.width, info.size.height, info.mimeType)
-            // Software, so the pixels and the gain map can be read later; a hardware bitmap draws the same but cannot be copied from.
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val (w, h) = fitInside(info.size.width, info.size.height, edge)
-            if (w < info.size.width) decoder.setTargetSize(w, h)
+    // The same way as the export (see Resample), so the preview shows the wires as the file will have them.
+    private fun decode(resolver: ContentResolver, uri: Uri, edge: Int, header: (Int, Int, String) -> Unit): Bitmap {
+        var size = 0 to 0
+        val bitmap = Resample.decode(ImageDecoder.createSource(resolver, uri), edge, edge, sampleFor = { w, h -> fitInside(w, h, edge) }) { w, h, m ->
+            size = w to h
+            header(w, h, m)
         }
+        val (w, h) = fitInside(size.first, size.second, edge)
+        return Resample.to(bitmap, w, h)
+    }
 
     /** Scales [width] x [height] down so the long edge is at most [edge]; never up. */
     fun fitInside(width: Int, height: Int, edge: Int): Pair<Int, Int> {

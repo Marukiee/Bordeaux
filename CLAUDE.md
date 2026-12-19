@@ -89,6 +89,11 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   halen de GPS eruit; via de eigen kiezer leest `ExifCopy` de originele bytes (`MediaStore.setRequireOriginal`, met
   `ACCESS_MEDIA_LOCATION`, zie de gids "Access media files from shared storage"). Zonder dat recht valt hij terug op de
   gewone URI, dus zonder locatie.
+- **Verkleinen nooit met `ImageDecoder.setTargetSize`**: bij een factor anders dan 2, 4 of 8 slaat Skia (`SkSampledCodec`)
+  hele rijen en kolommen over, alleen 2/4/8 doet libjpeg met middeling in de DCT. Een 50 MP-foto naar 1080 is factor 7:
+  stroomkabels werden stippellijnen (Mark, 2026-12-19). `Resample` decodeert op de dichtstbijzijnde 1/2, 1/4 of 1/8 en
+  verkleint de rest zelf: halveren (2x2-gemiddelde), de laatste stap via twee keer de doelmaat en nog eens halveren. De
+  gain map gaat dezelfde weg. Getest in `ResampleTest` en op de emulator in `BorderExportTest.thinLinesStayWhole`.
 - Randbreedte is een fractie van de korte kant van het canvas. Standaard 2,5%: 27 van 1080 px opzij, zoals Mark's eigen
   posts (2026-12-19). De schuif stopt op `BorderLayout.WIDTH_STOPS` (halve procenten tot 4%).
 

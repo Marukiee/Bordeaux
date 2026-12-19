@@ -123,12 +123,12 @@ object Exporter {
         return saved
     }
 
-    /** The photo at exactly [width] x [height], upright, with its gain map, in its own colour space. */
+    /**
+     * The photo at exactly [width] x [height], upright, with its gain map, in its own colour space. Not with
+     * ImageDecoder's target size: that skips pixels and breaks thin lines (see [Resample]).
+     */
     fun decode(context: Context, source: Uri, width: Int, height: Int): Bitmap =
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, source)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            if (info.size.width != width || info.size.height != height) decoder.setTargetSize(width, height)
-        }
+        Resample.to(Resample.decode(ImageDecoder.createSource(context.contentResolver, source), width, height), width, height)
 
     /** "Bordeaux_" and the original's name, so the two sit together when sorted by name. */
     fun fileName(context: Context, source: Uri): String {

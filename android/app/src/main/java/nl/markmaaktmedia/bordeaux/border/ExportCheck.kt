@@ -5,7 +5,9 @@ import android.graphics.Gainmap
 import android.graphics.ImageDecoder
 import java.nio.ByteBuffer
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 
 /** What can be wrong with an exported file. [BorderNotNeutral]: the border's gain is not the one chosen (plain or glowing). */
 enum class Problem { Unreadable, WrongSize, GainmapLost, MetadataChanged, BorderNotNeutral }
@@ -54,13 +56,14 @@ object ExportCheck {
     private const val BORDER_TOLERANCE = 3
     /** One JPEG block (8 px) of border at least: in a thinner band the photo's edge rings into the sample. */
     private const val MIN_SAMPLE_BAND = 8
+    /** A corner of border both ways, at least this deep in gain map pixels, for a border too thin for a band. */
+    private const val MIN_CORNER = 3
     /**
-     * A corner of border both ways, at least this deep in gain map pixels, for a border too thin for a band. From 6 the
-     * photo has at most 4 of the 64 pixels of the corner's JPEG block, too few to ring far.
+     * In a thin border the photo shares the corner's JPEG block and one pixel there can be 6 or more off (tried with
+     * libjpeg on checkerboards and noise at quality 90). What JPEG moves within a block mostly evens out, so the corner
+     * is read as the mean of its whole square of border: that stayed within 1.5, at 3 to 7 pixels deep.
      */
-    private const val MIN_CORNER = 6
-    /** In a corner the photo shares the JPEG block, so it may ring in a little more. */
-    private const val CORNER_TOLERANCE = 6
+    private const val CORNER_TOLERANCE = 4
 
     /**
      * Decodes [jpeg] and compares it with what was meant: the size of [placement], the settings of [expected] (null when
@@ -131,8 +134,9 @@ object ExportCheck {
 
     /**
      * The stored gain map value in the border, per channel (one value for a single-channel map). In the middle of the
-     * widest band when that is a JPEG block deep; otherwise in the outer pixel of the deepest corner, which the default
-     * 2.5% leaves (27 px is 7 gain map pixels). Null when there is no border to measure at all.
+     * widest band when that is a JPEG block deep; otherwise the mean of the deepest corner's square of border, which is
+     * all the default 2.5% leaves (27 px of 1080 is 7 gain map pixels, of a landscape photo's 812 px height 5). Null when
+     * there is no border to measure at all.
      */
     fun borderValue(contents: Bitmap, placement: Placement): BorderSample? {
         val sx = contents.width.toDouble() / placement.width
@@ -140,6 +144,7 @@ object ExportCheck {
         val w = placement.window
         val cx = contents.width / 2
         val cy = contents.height / 2
+        var size = 1
         val (x, y, tolerance) = if (w.isEmpty) {
             Triple(cx, cy, BORDER_TOLERANCE)
         } else {
@@ -158,31 +163,37 @@ object ExportCheck {
             if (band.first >= MIN_SAMPLE_BAND) {
                 Triple(band.second, band.third, BORDER_TOLERANCE)
             } else {
-                val corners = listOf(
-                    Triple(minOf(top, left), 0, 0),
-                    Triple(minOf(top, right), contents.width - 1, 0),
-                    Triple(minOf(bottom, left), 0, contents.height - 1),
-                    Triple(minOf(bottom, right), contents.width - 1, contents.height - 1),
-                )
-                val corner = corners.maxBy { it.first }
-                if (corner.first < MIN_CORNER) return null
-                Triple(corner.second, corner.third, CORNER_TOLERANCE)
+                // Whole pixels only: the renderer rounds the photo's edge, so a part pixel may be photo.
+                size = floor(corners(top, bottom, left, right).maxOf { it }).toInt()
+                if (size < MIN_CORNER) return null
+                val deepest = corners(top, bottom, left, right).indexOfFirst { floor(it).toInt() == size }
+                Triple(if (deepest % 2 == 0) 0 else contents.width - size, if (deepest < 2) 0 else contents.height - size, CORNER_TOLERANCE)
             }
         }
-        val px = x.coerceIn(0, contents.width - 1)
-        val py = y.coerceIn(0, contents.height - 1)
-        val raw = ByteArray(contents.rowBytes * contents.height)
-        contents.copyPixelsToBuffer(ByteBuffer.wrap(raw))
-        val values = when (contents.config) {
-            Bitmap.Config.ALPHA_8 -> intArrayOf(raw[py * contents.rowBytes + px].toInt() and 0xFF)
-            Bitmap.Config.ARGB_8888 -> {
-                val p = py * contents.rowBytes + px * 4
-                intArrayOf(raw[p].toInt() and 0xFF, raw[p + 1].toInt() and 0xFF, raw[p + 2].toInt() and 0xFF)
-            }
+        val channels = when (contents.config) {
+            Bitmap.Config.ALPHA_8 -> 1
+            Bitmap.Config.ARGB_8888 -> 3
             else -> return null
         }
-        return BorderSample(values, tolerance)
+        val bpp = if (channels == 1) 1 else 4
+        val raw = ByteArray(contents.rowBytes * contents.height)
+        contents.copyPixelsToBuffer(ByteBuffer.wrap(raw))
+        val x0 = x.coerceIn(0, contents.width - 1)
+        val y0 = y.coerceIn(0, contents.height - 1)
+        val x1 = min(contents.width, x0 + size)
+        val y1 = min(contents.height, y0 + size)
+        val sums = LongArray(channels)
+        for (py in y0 until y1) for (px in x0 until x1) {
+            val p = py * contents.rowBytes + px * bpp
+            for (c in 0 until channels) sums[c] += (raw[p + c].toInt() and 0xFF).toLong()
+        }
+        val count = (x1 - x0).toLong() * (y1 - y0)
+        return BorderSample(IntArray(channels) { ((sums[it] + count / 2) / count).toInt() }, tolerance)
     }
+
+    /** How deep each corner's border is, both ways: top left, top right, bottom left, bottom right. */
+    private fun corners(top: Double, bottom: Double, left: Double, right: Double) =
+        listOf(minOf(top, left), minOf(top, right), minOf(bottom, left), minOf(bottom, right))
 
     private fun contains(bytes: ByteArray, text: String): Boolean {
         val needle = text.toByteArray(Charsets.US_ASCII)

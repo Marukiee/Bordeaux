@@ -94,7 +94,7 @@ class BorderExportTest {
     }
 
     @Test fun theDefaultBorderIsCheckedInACorner() {
-        // 2.5% in the photo's own shape: 7 gain map pixels, too thin for the middle of a band, so a corner is read.
+        // 2.5% of a 4:3 photo in its own shape: 20 px, 5 gain map pixels, too thin for a band, so a corner is read.
         val src = hdrSource("thin.jpg")
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
@@ -104,7 +104,7 @@ class BorderExportTest {
 
     @Test fun aBusyPhotoNextToAThinBorderIsNotCalledWrong() {
         // The photo's gain map changes as hard as it can right up to the border, in three channels and at quality 90:
-        // what JPEG rings into the corner it reads must stay within its tolerance.
+        // what JPEG rings into the corner it reads must stay within its tolerance. In colour, as a 4:2:0 JPEG.
         val w = 2000
         val h = 1500
         val contents = Bitmap.createBitmap(w / 4, h / 4, Bitmap.Config.ARGB_8888)

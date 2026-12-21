@@ -157,9 +157,12 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   en met elk een kopie wiste de laatste schrijver de vinkjes van de ander. Gedeelde URI's (niet `media`) gaan niet in
   het bestand. Een export met een probleem in de controle krijgt geen vinkje. Galerijcellen dragen `key(uri)` (anders
   bleef een oude miniatuur staan), een tik vlak na het wisselen van tabblad wacht op de nieuwe lijst, foto's zonder
-  Exif-datum sorteren op hun bestandsdatum. De randcontrole leest de breedste band, en bij 2,5% (7 gain map-pixels) een
-  hoek met ruimere marge (`ExportCheck.borderValue`). Een geannuleerde Photo Picker opent de editor niet meer; Wissen
-  tijdens "Alle opslaan" laat die afmaken zonder tweede export ernaast. Terug laat eerst de keuze los. Uit de testronde:
+  Exif-datum sorteren op hun bestandsdatum. De randcontrole leest de breedste band, en bij 2,5% (5 tot 7 gain map-pixels)
+  het gemiddelde van het hele vierkant rand in een hoek (`ExportCheck.borderValue`): één pixel daar kan door JPEG 6 of
+  meer verschuiven, het gemiddelde bleef binnen 1,5 (nagebootst met libjpeg). Een gain map in kleur vergelijkt hij op
+  helderheid, want JPEG bewaart kleur op halve maat en een bonte foto kleurt de dunne rand bij (`ExportCheck.mismatch`).
+  Een geannuleerde Photo Picker opent de editor niet meer; Wissen tijdens "Alle opslaan" laat die afmaken zonder tweede
+  export ernaast. Terug laat eerst de keuze los. Uit de testronde:
   carrouselfoto's zijn een veelvoud van 4 breed (anders sloeg een naad soms een gain map-kolom over), een heel lange
   foto op Instagram-formaat valt terug op Full (max. `MAX_EDGE`), Fill van een panorama boven 30:1 blijft binnen het
   geheugenbudget, `edits.json` verliest bij één kapot item alleen dat item. De sweep- en randgeval-tests van die ronde

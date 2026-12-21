@@ -23,8 +23,11 @@ class ExportCheckTest {
     private val fill = 64
     private val photo = 200
 
-    /** A single-channel gain map at a quarter of [p]: [fill] under the border, [photo] under the photo. */
-    private fun contents(p: Placement): Bitmap {
+    /**
+     * A single-channel gain map at a quarter of [p]: [fill] under the border, [photo] under the photo. [noise] is added
+     * to the border's outer corner pixel, as JPEG might.
+     */
+    private fun contents(p: Placement, noise: Int = 0): Bitmap {
         val w = p.width / 4
         val h = p.height / 4
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
@@ -33,6 +36,7 @@ class ExportCheckTest {
             val inside = x * 4 in p.window.left until p.window.right && y * 4 in p.window.top until p.window.bottom
             bytes[y * out.rowBytes + x] = (if (inside) photo else fill).toByte()
         }
+        bytes[0] = (fill + noise).toByte()
         out.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
         return out
     }
@@ -54,11 +58,24 @@ class ExportCheckTest {
     }
 
     @Test fun theDefaultBorderIsReadInACorner() {
-        // 2.5% in the photo's own shape: 28 px all round, 7 gain map pixels.
-        val p = Placement(1080, 812, 28, 28, 1024, 756)
+        // 2.5% of a square photo: 28 px all round, 7 gain map pixels.
+        val p = Placement(1080, 1080, 28, 28, 1024, 1024)
         val sample = assertNotNull(ExportCheck.borderValue(contents(p), p))
         assertArrayEquals(intArrayOf(fill), sample.values)
-        assertEquals(6, sample.tolerance)
+        assertEquals(4, sample.tolerance)
+    }
+
+    @Test fun aLandscapeCornerIsReadAsTheMeanOfItsSquare() {
+        // 2.5% of a 4:3 photo in its own shape: 20 px, 5 gain map pixels. One pixel 12 off moves the mean of 25 by half.
+        val p = Placement(1080, 808, 20, 20, 1040, 768)
+        val sample = assertNotNull(ExportCheck.borderValue(contents(p, noise = 12), p))
+        assertArrayEquals(intArrayOf(fill), sample.values)
+        assertEquals(4, sample.tolerance)
+    }
+
+    @Test fun aCornerThinnerThanThreeIsNotRead() {
+        val p = Placement(1080, 1080, 8, 8, 1064, 1064)
+        assertNull(ExportCheck.borderValue(contents(p), p))
     }
 
     @Test fun aColourGainMapIsComparedOnBrightness() {

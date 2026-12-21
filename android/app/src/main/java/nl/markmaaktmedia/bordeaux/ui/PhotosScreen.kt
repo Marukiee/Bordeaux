@@ -54,7 +54,6 @@ import nl.markmaaktmedia.bordeaux.PhotosState
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
@@ -165,7 +164,6 @@ class PhotosActions(
     val clear: () -> Unit = {},
     val setFraction: (Float) -> Unit = {},
     val setColour: (Int) -> Unit = {},
-    val setSize: (ExportSize) -> Unit = {},
     val setFormat: (Format) -> Unit = {},
     /** The HDR strength and border glow of the photo on screen. */
     val setStrength: (Float) -> Unit = {},

@@ -9,7 +9,6 @@ import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.BorderRenderer
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExifCopy
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.JpegEdit
 import nl.markmaaktmedia.bordeaux.border.SlideFit
@@ -66,10 +65,10 @@ class ReviewFindingsTest {
         assertNull(ExifCopy.segment(RuntimeEnvironment.getApplication(), Uri.fromFile(f), 1080, 1080, keepLocation = true))
     }
 
-    // 5. BorderLayout.instagram: the photo's own shape at Instagram width has no height limit (BorderLayout.kt:119-129).
-    //    2 x 900 gives 1080 x 460856, past JPEG's 65535 limit: "JPEG encoder failed".
-    @Test fun instagramOriginalStaysEncodable() {
-        val p = BorderLayout.place(2, 900, BorderLayout.DEFAULT_FRACTION, ExportSize.Instagram, Format.Original)
+    // 5. The photo's own shape at Instagram width had no height limit: 2 x 900 gave 1080 x 460856, past JPEG's 65535
+    //    limit, "JPEG encoder failed". Exports are no longer 1080 wide, but a strip like that must still encode.
+    @Test fun aThinStripStaysEncodable() {
+        val p = BorderLayout.place(2, 900, BorderLayout.DEFAULT_FRACTION, Format.Original)
         assertTrue("${p.width} x ${p.height}", p.height <= 65535)
     }
 

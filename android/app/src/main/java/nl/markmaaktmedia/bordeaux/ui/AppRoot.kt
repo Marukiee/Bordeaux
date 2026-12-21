@@ -97,7 +97,6 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
             clear = vm::clear,
             setFraction = { vm.setFraction(it) },
             setColour = { vm.setColour(it) },
-            setSize = { vm.setSize(it) },
             setFormat = { vm.setFormat(it) },
             setStrength = vm::setStrength,
             setGlow = vm::setGlow,

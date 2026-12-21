@@ -21,26 +21,19 @@ class LayoutSweepTest {
 
     @Test fun everySinglePlacementIsSane() {
         val problems = ArrayList<String>()
-        for ((sw, sh) in sizes) for (f in fractions) for (format in Format.entries) for (size in ExportSize.entries) {
-            val tag = "$sw x $sh f=$f $format $size"
+        for ((sw, sh) in sizes) for (f in fractions) for (format in Format.entries) {
+            val tag = "$sw x $sh f=$f $format"
             val p = try {
-                BorderLayout.place(sw, sh, f, size, format)
+                BorderLayout.place(sw, sh, f, format)
             } catch (e: Throwable) {
                 problems += "$tag: threw $e"; continue
             }
             if (p.width <= 0 || p.height <= 0 || p.photoWidth < 1 || p.photoHeight < 1) problems += "$tag: empty $p"
             if (p.photoX < 0 || p.photoY < 0 || p.photoX + p.photoWidth > p.width || p.photoY + p.photoHeight > p.height) problems += "$tag: photo outside canvas $p"
             if (p.window != PixelRect(p.photoX, p.photoY, p.photoX + p.photoWidth, p.photoY + p.photoHeight)) problems += "$tag: window is not the photo"
-            if (size == ExportSize.Instagram) {
-                // 1080 wide, unless that would make the photo's own shape taller than MAX_EDGE.
-                val tooTall = format.ratio == null && sh.toDouble() / sw > BorderLayout.MAX_EDGE * 0.95 / 1080
-                if (p.width != 1080 && !tooTall) problems += "$tag: width ${p.width}"
-                format.ratio?.let { r -> if (p.width to p.height != BorderLayout.instagramCanvas(r)) problems += "$tag: canvas ${p.width}x${p.height}" }
-            } else {
-                if (max(p.width, p.height) > BorderLayout.MAX_EDGE) problems += "$tag: ${p.width}x${p.height} over MAX_EDGE"
-                format.ratio?.let { r ->
-                    if (normal(p.width, p.height) && abs(p.width - p.height * r) > 1.0) problems += "$tag: canvas shape ${p.width}x${p.height}"
-                }
+            if (max(p.width, p.height) > BorderLayout.MAX_EDGE) problems += "$tag: ${p.width}x${p.height} over MAX_EDGE"
+            format.ratio?.let { r ->
+                if (normal(p.width, p.height) && abs(p.width - p.height * r) > 1.0) problems += "$tag: canvas shape ${p.width}x${p.height}"
             }
             if (!normal(sw, sh) || !normal(p.photoWidth, p.photoHeight)) continue
             // Shape kept within a pixel of rounding.
@@ -64,14 +57,14 @@ class LayoutSweepTest {
 
     @Test fun fullNeverPassesMaxEdgeAndStaysClose() {
         for ((sw, sh) in listOf(16000 to 12000, 16320 to 12240, 12240 to 16320, 30000 to 6000, 20000 to 1000)) for (f in fractions) {
-            val p = BorderLayout.place(sw, sh, f, ExportSize.Full)
+            val p = BorderLayout.place(sw, sh, f)
             assertTrue("$sw x $sh f=$f ${p.width}x${p.height}", max(p.width, p.height) in BorderLayout.MAX_EDGE - 16..BorderLayout.MAX_EDGE)
         }
     }
 
-    /** Too tall at 1080 wide (JPEG stops at 65535 px): then as for Full, at most MAX_EDGE long, in its own shape. */
-    @Test fun aTallStripAtInstagramSizeStaysWithinMaxEdge() {
-        val p = BorderLayout.place(1000, 60000, BorderLayout.DEFAULT_FRACTION, ExportSize.Instagram, Format.Original)
+    /** JPEG stops at 65535 px: a tall strip is at most MAX_EDGE long, in its own shape. */
+    @Test fun aTallStripStaysWithinMaxEdge() {
+        val p = BorderLayout.place(1000, 60000, BorderLayout.DEFAULT_FRACTION, Format.Original)
         assertTrue("${p.width} x ${p.height}", p.height <= BorderLayout.MAX_EDGE)
         assertEquals(60.0, p.photoHeight.toDouble() / p.photoWidth, 1.0)
     }

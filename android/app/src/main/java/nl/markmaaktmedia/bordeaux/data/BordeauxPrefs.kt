@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
@@ -33,7 +32,6 @@ class BordeauxPrefs(private val context: Context) {
         // "border_fraction" held widths from before 2.5% became the default (2026-12-19); a new key starts everyone there once.
         val fraction = floatPreferencesKey("border_width")
         val colour = intPreferencesKey("border_colour")
-        val size = stringPreferencesKey("export_size")
         val quality = intPreferencesKey("jpeg_quality")
         val keepHdr = booleanPreferencesKey("keep_hdr")
         // The on/off "bright border" from before the glow slider; on counts as a full glow.
@@ -65,7 +63,6 @@ class BordeauxPrefs(private val context: Context) {
                 keepHdr = p[K.keepHdr] ?: d.look.keepHdr,
                 glow = p[K.glow] ?: if (p[K.bright] == true) 1f else d.look.glow,
             ),
-            size = p[K.size]?.let { runCatching { ExportSize.valueOf(it) }.getOrNull() } ?: d.size,
             quality = p[K.quality] ?: d.quality,
             keepLocation = p[K.keepLocation] ?: d.keepLocation,
             // On unless turned off (Mark, 2026-12-21): his posts should sit in the grid like the SDR ones.
@@ -77,7 +74,6 @@ class BordeauxPrefs(private val context: Context) {
     }.distinctUntilChanged()
     suspend fun setFraction(v: Float) = edit { it[K.fraction] = v }
     suspend fun setColour(v: Int) = edit { it[K.colour] = v }
-    suspend fun setSize(v: ExportSize) = edit { it[K.size] = v.name }
     suspend fun setQuality(v: Int) = edit { it[K.quality] = v }
     suspend fun setKeepHdr(v: Boolean) = edit { it[K.keepHdr] = v }
     suspend fun setGlow(v: Float) = edit { it[K.glow] = v }

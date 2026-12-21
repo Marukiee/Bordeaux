@@ -50,16 +50,18 @@ class CarouselExportTest {
         abs(Color.red(a) - Color.red(b)), abs(Color.green(a) - Color.green(b)), abs(Color.blue(a) - Color.blue(b)),
     )
 
-    @Test fun aFeedFormatIsInstagramsSizeWithANeutralBand() {
+    @Test fun aFeedFormatHasItsShapeWithANeutralBand() {
         val src = hdrSource("format.jpg", 2000, 1500)
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.FourFive))
         assertTrue("problems: ${out.verification.problems}", out.verification.hdrOk)
         assertTrue(out.verification.borderChecked)
-        assertEquals(1080, out.verification.width)
-        assertEquals(1350, out.verification.height)
+        val w = out.verification.width
+        val h = out.verification.height
+        assertEquals(0.8, w.toDouble() / h, 0.002)
+        assertEquals("at its own size", 2000, out.placement.photoWidth)
         val back = decode(out.bytes)
-        assertEquals(neutral.toDouble(), gainAt(back, 540, out.placement.topBand / 2).toDouble(), 3.0)
-        assertTrue("sun in the middle", gainAt(back, 540, 675) > 240)
+        assertEquals(neutral.toDouble(), gainAt(back, w / 2, out.placement.topBand / 2).toDouble(), 3.0)
+        assertTrue("sun in the middle", gainAt(back, w / 2, h / 2) > 240)
     }
 
     @Test fun aStoryIsSdr() {
@@ -67,7 +69,7 @@ class CarouselExportTest {
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.Story))
         assertTrue(out.verification.ok)
         assertFalse(out.verification.hdrExpected)
-        assertEquals(1920, out.verification.height)
+        assertEquals(9.0 / 16, out.verification.width.toDouble() / out.verification.height, 0.002)
         assertFalse(decode(out.bytes).hasGainmap())
     }
 

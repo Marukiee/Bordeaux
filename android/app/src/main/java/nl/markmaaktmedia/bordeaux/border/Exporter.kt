@@ -13,15 +13,14 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Everything an export needs to know besides the photo. The defaults are the Instagram preset: 1080 wide, 4:5,
- * quality 95. [fit] and [join] are for panoramas cut into a carousel.
+ * Everything an export needs to know besides the photo. The defaults are 4:5 at quality 95, for Instagram. [fit] and
+ * [join] are for panoramas cut into a carousel.
  */
 data class ExportSettings(
     val fraction: Float = BorderLayout.DEFAULT_FRACTION,
     /** How much of the photo's HDR is kept (0 to 1), in stops. Set per photo; this is the default. */
     val hdrStrength: Float = 1f,
     val look: BorderLook = BorderLook(),
-    val size: ExportSize = ExportSize.Instagram,
     val quality: Int = 95,
     /** On by default. The Photo Picker often hands over the photo without a location anyway. */
     val keepLocation: Boolean = true,
@@ -60,7 +59,7 @@ object Exporter {
             val c = CarouselLayout.place(sourceWidth, sourceHeight, slides, settings.format, settings.fraction, settings.fit, settings.join)
             return Plan(c.photoWidth, c.photoHeight, c.slides)
         }
-        val p = BorderLayout.place(sourceWidth, sourceHeight, settings.fraction, settings.size, settings.format)
+        val p = BorderLayout.place(sourceWidth, sourceHeight, settings.fraction, settings.format)
         return Plan(p.photoWidth, p.photoHeight, listOf(p))
     }
 

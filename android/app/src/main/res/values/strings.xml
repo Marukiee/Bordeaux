@@ -62,9 +62,6 @@
     <string name="border_colour">Colour</string>
     <string name="colour_white">White</string>
     <string name="colour_black">Black</string>
-    <string name="export_size">Size</string>
-    <string name="size_instagram">Instagram</string>
-    <string name="size_full">Full size</string>
     <string name="export_save">Save</string>
     <string name="export_saved">Saved in Pictures/Bordeaux</string>
     <string name="export_open">Open</string>

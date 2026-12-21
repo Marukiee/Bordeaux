@@ -33,7 +33,6 @@ import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.BorderLayout
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import nl.markmaaktmedia.bordeaux.border.SlideJoin
@@ -112,7 +111,7 @@ private fun SlideStepper(count: Int, max: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** Width, colour, format and size of the border, right under the photo they change. Size is for single photos. */
+/** Width, colour and format of the border, right under the photo they change. */
 @Composable
 internal fun BorderControls(
     fraction: Float,
@@ -122,7 +121,7 @@ internal fun BorderControls(
     carousel: Boolean,
     actions: PhotosActions,
 ) {
-    val rows = if (carousel) 3 else 4
+    val rows = 3
     Column {
         SectionHeader(stringResource(R.string.border_title), top = 4.dp)
         SettingsGroup(Modifier.animateContentSize(BordeauxMotion.spatial())) {
@@ -138,13 +137,6 @@ internal fun BorderControls(
             }
             ContentRow(2, rows, BordeauxIcons.AspectRatio, stringResource(R.string.format_title)) {
                 FormatChoice(settings.format, carousel, actions.setFormat)
-            }
-            if (!carousel) ContentRow(3, rows, BordeauxIcons.Quality, stringResource(R.string.export_size)) {
-                val names = mapOf(
-                    ExportSize.Instagram to stringResource(R.string.size_instagram),
-                    ExportSize.Full to stringResource(R.string.size_full),
-                )
-                SegmentedPillRow(ExportSize.entries, settings.size, { names.getValue(it) }, actions.setSize, equalWidth = true)
             }
         }
     }

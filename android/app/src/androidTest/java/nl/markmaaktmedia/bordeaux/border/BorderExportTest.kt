@@ -66,7 +66,8 @@ class BorderExportTest {
         assertTrue("border wide enough to measure", v.borderChecked)
         assertTrue("Ultra HDR XMP", v.xmp)
         Log.i("BorderExportTest", "ISO 21496-1 block written: ${v.iso} on API ${Build.VERSION.SDK_INT}")
-        assertEquals(1080, v.width)
+        assertEquals("at its own size", 2000, out.placement.photoWidth)
+        assertEquals(out.placement.width, v.width)
         assertEquals(out.placement.height, v.height)
 
         val back = decode(out.bytes)
@@ -94,10 +95,11 @@ class BorderExportTest {
     }
 
     @Test fun theDefaultBorderIsCheckedInACorner() {
-        // 2.5% of a 4:3 photo in its own shape: 20 px, 5 gain map pixels, too thin for a band, so a corner is read.
-        val src = hdrSource("thin.jpg")
-        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.Original))
+        // 2.5% of a 1000 x 750 photo in its own shape: 20 px, 5 gain map pixels, too thin for a band, so a corner is read.
+        val src = hdrSource("thin.jpg", 1000, 750)
+        val out = Exporter.encode(context, Uri.fromFile(src), 1000, 750, ExportSettings(format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertEquals(20, out.placement.border)
         assertTrue(out.verification.hdrOk)
         assertTrue("corner measured", out.verification.borderChecked)
     }
@@ -249,7 +251,7 @@ class BorderExportTest {
 
     @Test fun fullSizeKeepsThePixels() {
         val src = hdrSource("full.jpg", 3000, 2000)
-        val out = Exporter.encode(context, Uri.fromFile(src), 3000, 2000, ExportSettings(fraction = 0.05f, size = ExportSize.Full, format = Format.Original))
+        val out = Exporter.encode(context, Uri.fromFile(src), 3000, 2000, ExportSettings(fraction = 0.05f, format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
         assertEquals(3000, out.placement.photoWidth)
         assertEquals(out.placement.width, out.verification.width)
@@ -302,18 +304,20 @@ class BorderExportTest {
     }
 
     @Test fun twelveMegapixelsInAFewSeconds() {
+        // Saved at its own size in 4:5: about 25 MP with the bands, so more time than a 1080 file took.
         val src = hdrSource("big.jpg", 4000, 3000)
         val start = System.nanoTime()
         val out = Exporter.encode(context, Uri.fromFile(src), 4000, 3000, ExportSettings())
         val ms = (System.nanoTime() - start) / 1_000_000
-        Log.i("BorderExportTest", "12 MP to Instagram in $ms ms")
+        Log.i("BorderExportTest", "12 MP in 4:5 in $ms ms")
         assertTrue(out.verification.ok)
-        assertTrue("took $ms ms", ms < 10_000)
+        assertTrue("took $ms ms", ms < 20_000)
     }
 
     /**
-     * A wire two pixels thick across a 3600 x 2700 photo, saved for Instagram: a factor of 3.5. ImageDecoder's own
-     * target size kept every third row, and wires came out dashed (Mark, 2026-12-19). Now every column has the wire.
+     * A wire two pixels thick across a 3600 x 2700 photo, read at a factor of 3.5 as a carousel slide can be.
+     * ImageDecoder's own target size kept every third row, and wires came out dashed (Mark, 2026-12-19). Now every
+     * column has the wire.
      */
     @Test fun thinLinesStayWhole() {
         val w = 3600
@@ -321,13 +325,11 @@ class BorderExportTest {
         val photo = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
         Canvas(photo).drawLine(0f, 1200f, w.toFloat(), 1290f, Paint().apply { color = Color.BLACK; strokeWidth = 2f; isAntiAlias = false })
         val src = File(context.cacheDir, "wires.jpg").also { f -> f.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 100, it) } }
-        val out = Exporter.encode(context, Uri.fromFile(src), w, h, ExportSettings())
-        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
-        val back = decode(out.bytes)
-        val p = out.placement
-        val s = p.photoWidth.toDouble() / w
-        val darkest = (p.photoX + 4 until p.photoX + p.photoWidth - 4).map { x ->
-            val y = p.photoY + ((1201 + 90.0 * (x - p.photoX) / p.photoWidth) * s).roundToInt()
+        val dw = 1028
+        val back = Exporter.decode(context, Uri.fromFile(src), dw, 771)
+        val s = dw.toDouble() / w
+        val darkest = (4 until dw - 4).map { x ->
+            val y = ((1201 + 90.0 * x / dw) * s).roundToInt()
             (y - 4..y + 4).minOf { Color.red(back.getPixel(x, it)) }
         }
         Log.i("BorderExportTest", "wire: darkest ${darkest.min()}, lightest ${darkest.max()}")

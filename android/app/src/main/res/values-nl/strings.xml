@@ -56,9 +56,6 @@
     <string name="border_colour">Kleur</string>
     <string name="colour_white">Wit</string>
     <string name="colour_black">Zwart</string>
-    <string name="export_size">Grootte</string>
-    <string name="size_instagram">Instagram</string>
-    <string name="size_full">Volledig</string>
     <string name="export_save">Opslaan</string>
     <string name="export_saved">Bewaard in Pictures/Bordeaux</string>
     <string name="export_open">Openen</string>

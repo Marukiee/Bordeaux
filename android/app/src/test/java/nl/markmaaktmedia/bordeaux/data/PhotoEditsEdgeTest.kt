@@ -5,7 +5,6 @@ import android.net.Uri
 import nl.markmaaktmedia.bordeaux.PhotosState
 import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Exporter
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
@@ -117,7 +116,7 @@ class PhotoEditsEdgeTest {
         val variants = listOf<(ExportSettings) -> ExportSettings>(
             { it }, { it.copy(fraction = 0.05f) }, { it.copy(hdrStrength = 0.5f) }, { it.copy(hdrStrength = 0f) },
             { it.copy(look = it.look.copy(glow = 0.4f)) }, { it.copy(look = it.look.copy(keepHdr = false)) },
-            { it.copy(look = it.look.copy(color = Color.BLACK)) }, { it.copy(size = ExportSize.Full) }, { it.copy(quality = 98) },
+            { it.copy(look = it.look.copy(color = Color.BLACK)) }, { it.copy(quality = 98) },
             { it.copy(keepLocation = false) }, { it.copy(format = Format.Story) }, { it.copy(format = Format.Original) },
             { it.copy(format = Format.Square) }, { it.copy(fit = SlideFit.Fill) }, { it.copy(join = SlideJoin.Framed) },
         )

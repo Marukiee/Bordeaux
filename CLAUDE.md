@@ -106,6 +106,9 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   stroomkabels werden stippellijnen (Mark, 2026-12-19). `Resample` decodeert op de dichtstbijzijnde 1/2, 1/4 of 1/8 en
   verkleint de rest zelf: halveren (2x2-gemiddelde), de laatste stap via twee keer de doelmaat en nog eens halveren. De
   gain map gaat dezelfde weg. Getest in `ResampleTest` en op de emulator in `BorderExportTest.thinLinesStayWhole`.
+- **Exporteren op eigen grootte** (Mark, 2026-12-21): geen keuze "Instagram" (1080 breed) meer. Posts werden scherper
+  als Instagram een groot bestand zelf verkleinde. Een losse foto blijft op zijn eigen maat (tot `MAX_EDGE`), in het
+  gekozen formaat; alleen carrouselslides zijn 1080 breed (`instagramCanvas`), daar moeten de naden op de pixel kloppen.
 - Randbreedte is een fractie van de korte kant van het canvas. Standaard 2,5%: 27 van 1080 px opzij, zoals Mark's eigen
   posts (2026-12-19). De schuif stopt op `BorderLayout.WIDTH_STOPS` (halve procenten tot 4%).
 

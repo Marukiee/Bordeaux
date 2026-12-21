@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Exported
 import nl.markmaaktmedia.bordeaux.border.Exporter
 import nl.markmaaktmedia.bordeaux.border.Format
@@ -271,7 +270,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFraction(v: Float) = viewModelScope.launch { prefs.setFraction(v) }
     fun setColour(v: Int) = viewModelScope.launch { prefs.setColour(v) }
-    fun setSize(v: ExportSize) = viewModelScope.launch { prefs.setSize(v) }
     fun setFormat(v: Format) = viewModelScope.launch { prefs.setFormat(v) }
     fun setFit(v: SlideFit) = viewModelScope.launch { prefs.setFit(v) }
     fun setJoin(v: SlideJoin) = viewModelScope.launch { prefs.setJoin(v) }

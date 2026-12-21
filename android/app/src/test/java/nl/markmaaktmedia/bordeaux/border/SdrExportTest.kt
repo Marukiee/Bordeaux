@@ -114,11 +114,10 @@ class SdrExportTest {
             Triple(4000, 3000, 0), Triple(3000, 4000, 0), Triple(31, 17, 0), Triple(2, 900, 0), Triple(900, 2, 0),
             Triple(3600, 1200, 3), Triple(7872, 2912, 2), Triple(4000, 400, 5),
         )
-        for ((w, h, slides) in cases) for (format in listOf(Format.Original, Format.FourFive, Format.Story)) for (size in ExportSize.entries) {
-            if (slides > 0 && size == ExportSize.Full) continue
+        for ((w, h, slides) in cases) for (format in listOf(Format.Original, Format.FourFive, Format.Story)) {
             val src = jpeg("s_${w}_$h.jpg", w, h, cameraTags)
-            val settings = ExportSettings(format = format, size = size)
-            val tag = "$w x $h $format $size slides=$slides"
+            val settings = ExportSettings(format = format)
+            val tag = "$w x $h $format slides=$slides"
             try {
                 val out = Exporter.encodeAll(context, Uri.fromFile(src), w, h, settings, slides)
                 val want = Exporter.plan(w, h, settings, slides).outputs

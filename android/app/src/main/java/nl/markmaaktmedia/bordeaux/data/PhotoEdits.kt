@@ -54,7 +54,7 @@ fun Map<Uri, PhotoEdit>.edited(uri: Uri, change: (PhotoEdit) -> PhotoEdit): Map<
 /**
  * Everything that decides what saving one photo writes, as one line. Two saves with the same line give the same
  * files, so a photo keeps its tick until something that changes the file is changed; what makes no difference to
- * this photo (the size of a carousel slide, HDR of a photo without a gain map) is left out, so it does not take the
+ * this photo (the slide settings of a single photo, HDR of a photo without a gain map) is left out, so it does not take the
  * tick away.
  */
 object ExportMark {
@@ -75,7 +75,7 @@ object ExportMark {
                 append(";n=").append(slides).append(";f=").append(s.format.forSlides)
                 append(";fit=").append(s.fit).append(";join=").append(s.join)
             } else {
-                append(";f=").append(s.format).append(";size=").append(s.size)
+                append(";f=").append(s.format)
             }
             if (withHdr) {
                 append(";hdr=").append(s.hdrStrength).append(";glow=").append(s.look.glow)

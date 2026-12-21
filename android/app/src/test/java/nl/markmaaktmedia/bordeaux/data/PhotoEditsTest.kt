@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.net.Uri
 import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
 import kotlinx.coroutines.CoroutineScope
@@ -64,9 +63,8 @@ class PhotoEditsTest {
         assertTrue(sdr.isSaved(d.copy(hdrStrength = 0.4f, look = d.look.copy(glow = 1f))))
         assertTrue(sdr.isSaved(d.copy(fit = SlideFit.Fill)))
         assertTrue(sdr.isSaved(d.copy(gridSdr = !d.gridSdr)))
-        // The size of a single photo does not apply to carousel slides.
+        // The slide settings do count for a carousel.
         val carousel = savedWith(PhotoEdit(slides = 3, hdr = true))
-        assertTrue(carousel.isSaved(d.copy(size = ExportSize.Full)))
         assertFalse(carousel.isSaved(d.copy(fit = SlideFit.Fill)))
         // At 0% no gain map is written, so the glow no longer matters.
         val off = savedWith(PhotoEdit(strength = 0f, hdr = true))

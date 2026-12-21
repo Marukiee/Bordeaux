@@ -44,15 +44,6 @@ data class Placement(
     val topBand: Int get() = if (window.isEmpty) height else window.top
 }
 
-/** How large the exported file is. */
-enum class ExportSize {
-    /** 1080 pixels wide, what Instagram shows: anything larger it scales down itself. */
-    Instagram,
-
-    /** As large as the photo, up to [BorderLayout.MAX_EDGE] on the long side. */
-    Full,
-}
-
 /** The shape of the result. [ratio] is width over height; null keeps the photo's own shape. */
 enum class Format(val ratio: Float?) {
     Original(null),
@@ -101,34 +92,19 @@ object BorderLayout {
      */
     const val ALIGN = 4
 
-    fun place(sourceWidth: Int, sourceHeight: Int, fraction: Float, size: ExportSize, format: Format = Format.Original): Placement {
+    /**
+     * The photo at its own size, up to [MAX_EDGE]. Not 1080 wide for Instagram: posts came out sharper when Instagram
+     * scaled a large file down itself than from Bordeaux's 1080 (Mark, 2026-12-21).
+     */
+    fun place(sourceWidth: Int, sourceHeight: Int, fraction: Float, format: Format = Format.Original): Placement {
         require(sourceWidth > 0 && sourceHeight > 0)
         val f = fraction.coerceIn(0f, MAX_FRACTION).toDouble()
-        val ratio = format.ratio
-        return when {
-            // A long screenshot at 1080 wide can be taller than JPEG allows (65535): then as for Full, capped at MAX_EDGE.
-            ratio == null && size == ExportSize.Instagram -> instagram(sourceWidth, sourceHeight, f).takeIf { it.height <= MAX_EDGE }
-                ?: full(sourceWidth, sourceHeight, f)
-            ratio == null -> full(sourceWidth, sourceHeight, f)
-            size == ExportSize.Instagram -> fixedInstagram(sourceWidth, sourceHeight, f, ratio.toDouble())
-            else -> fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
-        }
+        val ratio = format.ratio ?: return full(sourceWidth, sourceHeight, f)
+        return fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
     }
 
-    /** The canvas of a fixed shape at Instagram's width: 1080 x 1350 for 4:5, 1080 x 1920 for 9:16. */
+    /** The canvas of a fixed shape at Instagram's width, for carousel slides: 1080 x 1350 for 4:5. */
     fun instagramCanvas(ratio: Float): Pair<Int, Int> = INSTAGRAM_WIDTH to (INSTAGRAM_WIDTH / ratio).roundToInt()
-
-    private fun instagram(sw: Int, sh: Int, f: Double): Placement {
-        val w = INSTAGRAM_WIDTH
-        val a = sw.toDouble() / sh
-        // The border is f of the short side of the result. Upright or square, that side is the fixed width; in landscape
-        // it is the height, which itself depends on the border: b = f * (photoWidth / a + 2b) with photoWidth = w - 2b.
-        val exact = if (sw <= sh) f * w else f * w / (a * (1 - 2 * f) + 2 * f)
-        val b = snap(exact, maxBorder = (w - 2) / 2)
-        val pw = w - 2 * b
-        val ph = max(1, (pw / a).roundToInt())
-        return Placement(w, ph + 2 * b, b, b, pw, ph)
-    }
 
     private fun full(sw: Int, sh: Int, f: Double): Placement {
         val ratio = max(sw, sh).toDouble() / min(sw, sh)
@@ -144,11 +120,6 @@ object BorderLayout {
             if (long + 2 * b <= MAX_EDGE || long <= 1) return Placement(pw + 2 * b, ph + 2 * b, b, b, pw, ph)
             long--
         }
-    }
-
-    private fun fixedInstagram(sw: Int, sh: Int, f: Double, r: Double): Placement {
-        val (w, h) = instagramCanvas(r.toFloat())
-        return inCanvas(sw, sh, w, h, border(f, w, h))
     }
 
     /** The photo at its own size (up to [MAX_EDGE] for the whole), in the smallest canvas of shape [r] that holds it. */

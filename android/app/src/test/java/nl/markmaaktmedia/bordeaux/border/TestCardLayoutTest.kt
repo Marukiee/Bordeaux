@@ -11,20 +11,25 @@ class TestCardLayoutTest {
         assertEquals(listOf("HDR", "0%", "-5%", "-50%"), listOf(patches[0], patches[1], patches[2], patches[11]).map { TestCard.label(it.glow) })
     }
 
-    @Test fun patchesStayInsideWhatTheGridShowsAndTouchNothing() {
+    @Test fun eachPatchRunsToTheTopOrBottomEdgeAndTouchesNothing() {
+        // Instagram's grid puts its own white above and below a square post: every patch meets it straight on.
+        assertEquals(TestCard.WIDTH, TestCard.HEIGHT)
         val patches = TestCard.patches()
-        // The grid shows a 4:5 post as 3:4: 1012 of the 1080 px across.
-        val cut = (TestCard.WIDTH - TestCard.HEIGHT * 3 / 4) / 2
         val area = TestCard.photoArea
+        assertEquals(6, patches.count { it.top == 0 })
+        assertEquals(6, patches.count { it.bottom == TestCard.HEIGHT })
         for (p in patches) {
-            assertTrue("$p", p.left >= cut && p.right <= TestCard.WIDTH - cut && p.top >= area.bottom && p.bottom <= TestCard.HEIGHT)
+            assertTrue("$p", p.left >= 0 && p.right <= TestCard.WIDTH)
+            assertTrue("$p clear of the photo", p.bottom <= area.top || p.top >= area.bottom)
             // Even, so a half size gain map has the same edges.
             assertTrue("$p", listOf(p.left, p.top, p.right, p.bottom).all { it % 2 == 0 })
+            val (x, y) = TestCard.plainPoint(p)
+            assertTrue("$p: $x, $y", x in p.left until p.right && y in p.top until p.bottom)
         }
         for (a in patches) for (b in patches) if (a !== b) {
             assertTrue("$a and $b", a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
         }
-        assertTrue(area.left >= cut && area.right <= TestCard.WIDTH - cut)
+        assertTrue(area.left >= 0 && area.right <= TestCard.WIDTH && !area.isEmpty)
     }
 
     @Test fun thePhotoFillsItsAreaWhateverItsShape() {

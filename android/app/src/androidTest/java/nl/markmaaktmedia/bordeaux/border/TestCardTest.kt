@@ -66,13 +66,24 @@ class TestCardTest {
         val patches = TestCard.patches()
         assertEquals("full boost, then 0% to -50%", 12, patches.size)
         for (p in patches) {
-            // The upper middle of the patch: plain white, away from the number and the edges.
-            val x = (p.left + p.right) / 2
-            val y = p.top + (p.bottom - p.top) / 3
+            // Plain white, away from the number.
+            val (x, y) = TestCard.plainPoint(p)
             val c = back.getPixel(x, y)
             assertTrue("white base under ${TestCard.label(p.glow)}", listOf(c shr 16, c shr 8, c).all { (it and 0xFF) >= 250 })
             val wanted = if (p.glow == null) max else Math.pow(max.toDouble(), p.glow.toDouble()).toFloat()
             assertEquals("boost of ${TestCard.label(p.glow)}", wanted, boost(back, x, y), wanted * 0.04f)
+        }
+    }
+
+    @Test fun theWhiteRunsToTheEdgeOfTheCard() {
+        val (back, _) = card(1f)
+        for (p in TestCard.patches().filter { it.glow == -0.2f || it.glow == -0.4f }) {
+            val (x, _) = TestCard.plainPoint(p)
+            val edge = if (p.top == 0) 0 else back.height - 1
+            val c = back.getPixel(x, edge)
+            assertTrue("white at the edge under ${TestCard.label(p.glow)}", listOf(c shr 16, c shr 8, c).all { (it and 0xFF) >= 250 })
+            val wanted = Math.pow(max.toDouble(), p.glow!!.toDouble()).toFloat()
+            assertEquals("boost at the edge under ${TestCard.label(p.glow)}", wanted, boost(back, x, edge), wanted * 0.05f)
         }
     }
 
@@ -87,7 +98,8 @@ class TestCardTest {
     @Test fun theStrengthScalesTheCardLikeAnExport() {
         val (back, _) = card(0.5f)
         val p = TestCard.patches().first { it.glow == -0.4f }
-        val boost = boost(back, (p.left + p.right) / 2, p.top + (p.bottom - p.top) / 3)
+        val (x, y) = TestCard.plainPoint(p)
+        val boost = boost(back, x, y)
         assertEquals(Math.pow(max.toDouble(), -0.2).toFloat(), boost, 0.03f)
     }
 

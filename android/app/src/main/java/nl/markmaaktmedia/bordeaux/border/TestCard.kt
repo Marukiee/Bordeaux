@@ -16,16 +16,17 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * A card to post on Instagram, to find the border brightness whose white matches that of an SDR post there: a real
- * HDR photo across the top and under it white patches from 0% down to [BorderLook.MIN_GLOW], each with its number,
- * and one at the full boost. A card drawn from nothing did not show as HDR on Instagram, a photo with a dimmed border
+ * A card to post on Instagram, to find the border brightness whose white matches that of an SDR post there: white
+ * patches from 0% down to [BorderLook.MIN_GLOW], each with its number, and one at the full boost, with a real HDR photo
+ * as a strip between them. Square, and the patches run to the top and bottom edge: Instagram's grid shows a square post
+ * with its own white above and below, so each patch meets that white straight on (Mark's idea, 2026-12-21). A card drawn from nothing did not show as HDR on Instagram, a photo with a dimmed border
  * did (Mark, 2026-12-21), so the card is made from the newest HDR photo in the Camera folder: its gain map, its
  * settings and its Exif, with the floor lowered as an export lowers it and the HDR strength worked in. A patch's number
  * is then the slider's value.
  */
 object TestCard {
     const val WIDTH = 1080
-    const val HEIGHT = 1350
+    const val HEIGHT = 1080
 
     /** A patch: where it is on the card, and its glow; null is the full boost. */
     data class Patch(val left: Int, val top: Int, val right: Int, val bottom: Int, val glow: Float?)
@@ -33,32 +34,37 @@ object TestCard {
     /** No photo in the Camera folder has a gain map. */
     class NoHdrPhoto : Exception("no HDR photo in the Camera folder")
 
-    // Away from the edges: Instagram's grid shows a 4:5 post as 3:4 and cuts 34 px off each side.
-    private const val MARGIN = 60
-    private const val GAP = 24
-    private const val PHOTO_HEIGHT = 420
-    private const val COLUMNS = 4
-    private const val ROWS = 3
+    private const val COLUMNS = 6
+    private const val GAP = 12
+    private const val PATCH_HEIGHT = 360
+    /** Between the patches and the photo strip. */
+    private const val SPACE = 24
     private const val BACKGROUND = 0xFF6E6E6E.toInt()
     private const val INK = 0xFF4A4A4A.toInt()
     /** The newest photos looked at for a gain map; a camera that shoots HDR has one in nearly every photo. */
     private const val LOOK_AT = 30
 
-    /** Where the photo goes: across the top. */
-    val photoArea = PixelRect(MARGIN, MARGIN, WIDTH - MARGIN, MARGIN + PHOTO_HEIGHT)
+    /** Where the photo goes: a strip across the middle. */
+    val photoArea = PixelRect(0, PATCH_HEIGHT + SPACE, WIDTH, HEIGHT - PATCH_HEIGHT - SPACE)
 
-    /** The full boost first, then 0% to -50% in steps of 5, in rows under the photo. Even pixels, as the gain map is often half size. */
+    /**
+     * The full boost first, then 0% to -50% in steps of 5: six along the top edge, six along the bottom edge. Even
+     * pixels, as the gain map is often half size.
+     */
     fun patches(): List<Patch> {
         val glows = listOf<Float?>(null) + (0 downTo (BorderLook.MIN_GLOW * 100).toInt() step 5).map { it / 100f }
-        val top = photoArea.bottom + GAP
-        val width = (WIDTH - 2 * MARGIN - (COLUMNS - 1) * GAP) / COLUMNS / 2 * 2
-        val height = (HEIGHT - MARGIN - top - (ROWS - 1) * GAP) / ROWS / 2 * 2
+        val width = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS / 2 * 2
+        val left = (WIDTH - COLUMNS * width - (COLUMNS - 1) * GAP) / 2 / 2 * 2
         return glows.mapIndexed { i, glow ->
-            val x = MARGIN + (i % COLUMNS) * (width + GAP)
-            val y = top + (i / COLUMNS) * (height + GAP)
-            Patch(x, y, x + width, y + height, glow)
+            val x = left + (i % COLUMNS) * (width + GAP)
+            val y = if (i < COLUMNS) 0 else HEIGHT - PATCH_HEIGHT
+            Patch(x, y, x + width, y + PATCH_HEIGHT, glow)
         }
     }
+
+    /** A point in the plain white of [p], away from its number (which is on the photo's side). */
+    fun plainPoint(p: Patch): Pair<Int, Int> =
+        (p.left + p.right) / 2 to if (p.top == 0) p.top + PATCH_HEIGHT / 4 else p.bottom - PATCH_HEIGHT / 4
 
     /** A photo of [width] x [height] filling [photoArea], cut to it. */
     fun placement(width: Int, height: Int): Placement {
@@ -158,14 +164,15 @@ object TestCard {
         val white = Paint().apply { color = Color.WHITE }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = INK
-            textSize = 56f
+            textSize = 46f
             runCatching { typeface = context.resources.getFont(R.font.gflex_variable) }
             fontVariationSettings = "'ROND' 100, 'wght' 600"
         }
         for (p in patches) {
             canvas.drawRect(p.left.toFloat(), p.top.toFloat(), p.right.toFloat(), p.bottom.toFloat(), white)
-            // The number low in the patch, so most of it is plain white to compare.
-            canvas.drawText(label(p.glow), p.left + 24f, p.bottom - 28f, text)
+            // The number on the photo's side, so the white along the card's edge is plain.
+            val y = if (p.top == 0) p.bottom - 24f else p.top + 24f + text.textSize * 0.75f
+            canvas.drawText(label(p.glow), p.left + 16f, y, text)
         }
         return card
     }

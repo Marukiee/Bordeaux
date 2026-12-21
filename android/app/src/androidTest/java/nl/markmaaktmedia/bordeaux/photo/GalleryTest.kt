@@ -119,6 +119,18 @@ class GalleryTest {
         assertTrue("red, not ${Integer.toHexString(centre)}", Color.red(centre) > 200 && Color.blue(centre) < 60)
     }
 
+    @Test fun theFallbackReadsThePhotoItself() {
+        // Whatever Android's thumbnail is: the way around it gives the photo in its own shape and colour.
+        val panorama = JpegEdit.putExif(jpeg(1500, 500, Color.RED), exifWithThumbnail(jpeg(480, 360, Color.BLUE)))!!
+        val uri = insert("fallback", 1500, 500, bytes = panorama)
+        val own = MediaThumbs(resolver).own(uri, 100)
+        assertEquals(100, own.height)
+        assertEquals(300, own.width)
+        assertFalse("no gain map", own.hasGainmap())
+        val centre = own.getPixel(150, 50)
+        assertTrue("red, not ${Integer.toHexString(centre)}", Color.red(centre) > 200 && Color.blue(centre) < 60)
+    }
+
     @Test fun aPhotoIsShownInItsOwnShape() {
         val uri = insert("plain", 400, 300)
         val photo = need(find(GalleryFilter.All, uri), "plain photo")

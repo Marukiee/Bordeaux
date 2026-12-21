@@ -199,7 +199,7 @@ class MediaThumbs(private val resolver: ContentResolver) : ThumbSource {
     }
 
     /** The photo itself at [height], without its gain map. Through [Resample]: never setTargetSize (see CLAUDE.md). */
-    private fun own(uri: Uri, height: Int): Bitmap {
+    internal fun own(uri: Uri, height: Int): Bitmap {
         val decoded = Resample.decode(ImageDecoder.createSource(resolver, uri), height, height, sampleFor = { w, h ->
             // As wide as its shape asks at this height, so the sample size leaves enough both ways.
             max(1, (height.toDouble() * w / h).roundToInt()) to height

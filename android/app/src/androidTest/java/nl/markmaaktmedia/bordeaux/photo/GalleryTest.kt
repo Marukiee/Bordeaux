@@ -6,9 +6,13 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
+import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import nl.markmaaktmedia.bordeaux.border.JpegEdit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +21,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * The gallery against a real MediaStore, with photos this test puts there itself (an app always sees its own). This is
@@ -40,6 +46,7 @@ class GalleryTest {
         folder: String = "Pictures/BordeauxTest",
         orientation: Int = ExifInterface.ORIENTATION_NORMAL,
         favourite: Boolean = false,
+        bytes: ByteArray? = null,
     ): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "$name-${System.nanoTime()}.jpg")
@@ -50,7 +57,7 @@ class GalleryTest {
         val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)!!
         made += uri
         val file = File(context.cacheDir, "gallery-$name.jpg")
-        file.outputStream().use { out ->
+        if (bytes != null) file.writeBytes(bytes) else file.outputStream().use { out ->
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }.compress(Bitmap.CompressFormat.JPEG, 80, out)
         }
         if (orientation != ExifInterface.ORIENTATION_NORMAL) {
@@ -75,6 +82,41 @@ class GalleryTest {
             Thread.sleep(100)
         }
         return Gallery.query(resolver, filter).firstOrNull { ContentUris.parseId(it.uri) == id }
+    }
+
+    private fun jpeg(width: Int, height: Int, colour: Int): ByteArray = ByteArrayOutputStream().also {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }.compress(Bitmap.CompressFormat.JPEG, 85, it)
+    }.toByteArray()
+
+    /** An Exif APP1 segment whose thumbnail (IFD1) is [thumb]: what a file carries when an app copied another photo's Exif. */
+    private fun exifWithThumbnail(thumb: ByteArray): ByteArray {
+        val tiff = ByteBuffer.allocate(68 + thumb.size)
+        tiff.put("MM".toByteArray()).putShort(42).putInt(8)
+        // IFD0 at 8: the orientation only, then IFD1 at 26.
+        tiff.putShort(1).putShort(0x0112).putShort(3).putInt(1).putShort(1).putShort(0).putInt(26)
+        // IFD1 at 26: a JPEG thumbnail at 68.
+        tiff.putShort(3)
+        tiff.putShort(0x0103).putShort(3).putInt(1).putShort(6).putShort(0)
+        tiff.putShort(0x0201).putShort(4).putInt(1).putInt(68)
+        tiff.putShort(0x0202).putShort(4).putInt(1).putInt(thumb.size)
+        tiff.putInt(0)
+        tiff.put(thumb)
+        val body = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + tiff.array()
+        return byteArrayOf(0xFF.toByte(), 0xE1.toByte(), ((body.size + 2) shr 8).toByte(), (body.size + 2).toByte()) + body
+    }
+
+    @Test fun aThumbnailOfAnotherPhotoIsNotShown() {
+        // A red panorama that carries a blue 4:3 thumbnail in its Exif.
+        val panorama = JpegEdit.putExif(jpeg(1500, 500, Color.RED), exifWithThumbnail(jpeg(480, 360, Color.BLUE)))!!
+        val uri = insert("panorama", 1500, 500, bytes = panorama)
+        need(find(GalleryFilter.All, uri), "panorama in the gallery")
+        val android = runCatching { resolver.loadThumbnail(uri, Size(300, 100), null) }.getOrNull()
+        Log.i("GalleryTest", "Android's thumbnail: ${android?.width}x${android?.height}, colour ${android?.getPixel((android.width) / 2, android.height / 2)?.let { Integer.toHexString(it) }}")
+
+        val thumb = need(runBlocking { MediaThumbs(resolver).load(uri, 300, 100, 3f) }, "thumbnail")
+        assertTrue("shape ${thumb.width}x${thumb.height}", Thumbs.sameShape(thumb.width, thumb.height, 3f))
+        val centre = thumb.getPixel(thumb.width / 2, thumb.height / 2)
+        assertTrue("red, not ${Integer.toHexString(centre)}", Color.red(centre) > 200 && Color.blue(centre) < 60)
     }
 
     @Test fun aPhotoIsShownInItsOwnShape() {

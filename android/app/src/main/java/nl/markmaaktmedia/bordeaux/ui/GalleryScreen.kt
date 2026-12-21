@@ -391,7 +391,7 @@ private fun Cell(
     val inset: Dp by animateDpAsState(if (chosen) ChosenInset else 0.dp, BordeauxMotion.spatial(), label = "cellInset")
     val corner: Dp by animateDpAsState(if (chosen) ChosenShape else CellShape, BordeauxMotion.spatial(), label = "cellCorner")
     val image: ImageBitmap? by produceState(thumbs.cached(photo.uri)?.asImageBitmap(), photo.uri) {
-        if (value == null) value = thumbs.load(photo.uri, widthPx, heightPx)?.asImageBitmap()
+        if (value == null) value = thumbs.load(photo.uri, widthPx, heightPx, photo.ratio.takeIf { photo.width > 0 && photo.height > 0 })?.asImageBitmap()
     }
     val label = stringResource(if (photo.favourite) R.string.gallery_photo_favourite else R.string.gallery_photo)
     val savedLabel = stringResource(R.string.gallery_saved)

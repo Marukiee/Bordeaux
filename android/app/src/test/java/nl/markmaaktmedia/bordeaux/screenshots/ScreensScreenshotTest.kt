@@ -143,13 +143,13 @@ class ScreensScreenshotTest {
                 p.uri to picture((p.ratio * 240).toInt(), 240, from, to)
             }.toMap()
             override fun cached(uri: Uri) = made[uri]
-            override suspend fun load(uri: Uri, width: Int, height: Int) = made[uri]
+            override suspend fun load(uri: Uri, width: Int, height: Int, ratio: Float?) = made[uri]
         }
     }
 
     private val noThumbs = object : ThumbSource {
         override fun cached(uri: Uri): Bitmap? = null
-        override suspend fun load(uri: Uri, width: Int, height: Int): Bitmap? = null
+        override suspend fun load(uri: Uri, width: Int, height: Int, ratio: Float?): Bitmap? = null
     }
 
     @Test fun galleryAccess() {

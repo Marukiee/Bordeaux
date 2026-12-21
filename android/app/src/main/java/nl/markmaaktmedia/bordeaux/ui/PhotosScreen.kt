@@ -194,12 +194,13 @@ private fun Strip(state: PhotosState, saved: Set<Uri>, thumbs: ThumbSource, onSe
             val photo = state.read[uri]
             val shape = shapes[uri]
             // In its own shape, like the gallery, within limits so a panorama does not push the rest off the screen.
-            val ratio = when {
+            val own = when {
                 photo != null -> photo.aspect
-                shape != null -> shape.ratio
-                else -> 1f
-            }.coerceIn(0.6f, 2.4f)
-            StripTile(uri, ratio, photo, uri == state.at, uri in saved, waiting = photo == null && shape == null, thumbs) { onSelect(uri) }
+                shape != null && shape.width > 0 && shape.height > 0 -> shape.ratio
+                else -> null
+            }
+            val ratio = (own ?: 1f).coerceIn(0.6f, 2.4f)
+            StripTile(uri, ratio, own, photo, uri == state.at, uri in saved, waiting = photo == null && shape == null, thumbs) { onSelect(uri) }
         }
         if (state.batch && strip.size < MainViewModel.MAX_PHOTOS) item(key = "add") {
             Box(
@@ -218,6 +219,8 @@ private val StripHeight = 76.dp
 private fun StripTile(
     uri: Uri,
     ratio: Float,
+    /** The photo's own shape when known, which the tile's [ratio] may only approach. */
+    ownRatio: Float?,
     photo: PickedPhoto?,
     selected: Boolean,
     saved: Boolean,
@@ -236,7 +239,7 @@ private fun StripTile(
     val own = photo?.thumb
     val image: ImageBitmap? by produceState(own?.asImageBitmap() ?: thumbs.cached(uri)?.asImageBitmap(), uri, own, waiting) {
         // The photo's own copy wins when it arrives later; a shared photo often has no thumbnail in Android's cache.
-        value = own?.asImageBitmap() ?: value ?: if (waiting) null else thumbs.load(uri, (px * ratio).toInt(), px)?.asImageBitmap()
+        value = own?.asImageBitmap() ?: value ?: if (waiting) null else thumbs.load(uri, (px * ratio).toInt(), px, ownRatio)?.asImageBitmap()
     }
     Box(
         Modifier.height(StripHeight).width(StripHeight * ratio).clip(TileShape).border(3.dp, ring, TileShape)

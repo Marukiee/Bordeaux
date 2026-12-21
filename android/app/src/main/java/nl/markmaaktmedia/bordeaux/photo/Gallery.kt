@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -16,6 +17,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import nl.markmaaktmedia.bordeaux.border.Resample
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A photo on the phone, with [width] and [height] turned the way it is shown. */
 data class GalleryPhoto(val uri: Uri, val width: Int, val height: Int, val favourite: Boolean) {
@@ -147,7 +154,20 @@ object Gallery {
 /** Small versions of gallery photos, from Android's own thumbnail cache, kept while there is room. */
 interface ThumbSource {
     fun cached(uri: Uri): Bitmap?
-    suspend fun load(uri: Uri, width: Int, height: Int): Bitmap?
+
+    /** [ratio] is the photo's own width over height when known: a thumbnail of another shape is then not believed. */
+    suspend fun load(uri: Uri, width: Int, height: Int, ratio: Float? = null): Bitmap?
+}
+
+object Thumbs {
+    /**
+     * Whether a [width] x [height] thumbnail has the shape of a photo of [ratio]. Rounded to whole pixels, so a thin
+     * side may be a pixel off; a thumbnail of another photo is off by far more (4:3 against 3:2 is 12%).
+     */
+    fun sameShape(width: Int, height: Int, ratio: Float): Boolean {
+        if (width <= 0 || height <= 0 || ratio <= 0f) return true
+        return abs(ln(width.toDouble() / height / ratio)) <= 1.5 / min(width, height) + 0.03
+    }
 }
 
 class MediaThumbs(private val resolver: ContentResolver) : ThumbSource {
@@ -159,17 +179,33 @@ class MediaThumbs(private val resolver: ContentResolver) : ThumbSource {
 
     override fun cached(uri: Uri): Bitmap? = cache.get(uri)
 
-    override suspend fun load(uri: Uri, width: Int, height: Int): Bitmap? {
+    override suspend fun load(uri: Uri, width: Int, height: Int, ratio: Float?): Bitmap? {
         cache.get(uri)?.let { return it }
         // Scrolled away before it was done: tell MediaProvider to stop instead of finishing work nobody sees.
         val signal = CancellationSignal()
         val handle = currentCoroutineContext()[Job]?.invokeOnCompletion { if (it != null) signal.cancel() }
         return try {
             withContext(io) {
-                runCatching { resolver.loadThumbnail(uri, Size(width.coerceAtLeast(64), height.coerceAtLeast(64)), signal) }.getOrNull()
+                val thumb = runCatching { resolver.loadThumbnail(uri, Size(width.coerceAtLeast(64), height.coerceAtLeast(64)), signal) }.getOrNull()
+                // Android's thumbnail can be of another photo (Mark, 2026-12-21: a ballet photo on a panorama): an old
+                // one left in its cache, or one that a file carries in its Exif and that some app copied from elsewhere.
+                // The shape gives it away, and then the photo itself is read.
+                if (thumb == null || ratio == null || Thumbs.sameShape(thumb.width, thumb.height, ratio)) thumb
+                else runCatching { own(uri, height.coerceAtLeast(64)) }.getOrNull() ?: thumb
             }?.also { cache.put(uri, it) }
         } finally {
             handle?.dispose()
         }
+    }
+
+    /** The photo itself at [height], without its gain map. Through [Resample]: never setTargetSize (see CLAUDE.md). */
+    private fun own(uri: Uri, height: Int): Bitmap {
+        val decoded = Resample.decode(ImageDecoder.createSource(resolver, uri), height, height, sampleFor = { w, h ->
+            // As wide as its shape asks at this height, so the sample size leaves enough both ways.
+            max(1, (height.toDouble() * w / h).roundToInt()) to height
+        })
+        decoded.gainmap = null
+        if (decoded.height <= height) return decoded
+        return Resample.scale(decoded, max(1, (height.toDouble() * decoded.width / decoded.height).roundToInt()), height).also { decoded.recycle() }
     }
 }

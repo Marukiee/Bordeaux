@@ -5,10 +5,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TestCardLayoutTest {
-    @Test fun twelvePatchesFromFullBoostToTheLowestGlow() {
+    @Test fun twelvePatchesFromWhiteToTheLowest() {
         val patches = TestCard.patches()
-        assertEquals(listOf(null, 0f, -0.05f, -0.1f, -0.15f, -0.2f, -0.25f, -0.3f, -0.35f, -0.4f, -0.45f, -0.5f), patches.map { it.glow })
-        assertEquals(listOf("HDR", "0%", "-5%", "-50%"), listOf(patches[0], patches[1], patches[2], patches[11]).map { TestCard.label(it.glow) })
+        assertEquals((0 downTo -44 step 4).map { it / 100f }, patches.map { it.glow })
+        assertEquals(TestCard.LOWEST, patches.last().glow)
+        assertEquals(listOf("0%", "-4%", "-44%"), listOf(patches[0], patches[1], patches[11]).map { TestCard.label(it.glow) })
+    }
+
+    @Test fun thePhotoIsMostOfTheCard() {
+        val area = TestCard.photoArea
+        assertTrue(area.width.toLong() * area.height > TestCard.WIDTH.toLong() * TestCard.HEIGHT / 2)
     }
 
     @Test fun eachPatchRunsToTheTopOrBottomEdgeAndTouchesNothing() {

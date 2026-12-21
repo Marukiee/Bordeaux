@@ -179,7 +179,7 @@
     <string name="export_hdr_ok_glow">Gain map kept, the border as bright as you chose. Stays HDR on Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Saved without HDR: the HDR strength is 0%.</string>
     <string name="testcard_title" formatted="false">Test card for Instagram</string>
-    <string name="testcard_sub" formatted="false">Your newest camera photo between white patches from 0% to -50% border brightness, made like an export with your default HDR strength. Square: in your grid each patch meets the white Instagram puts above and below.</string>
+    <string name="testcard_sub" formatted="false">Your newest camera photo with white patches from 0% to -44% border brightness around it, made like an export with your default HDR strength. Square: in your grid each patch meets the white Instagram puts above and below.</string>
     <string name="testcard_saved" formatted="false">Saved in Pictures/Bordeaux. Post it and see in your grid which patch is as white as the band Instagram puts above and below it.</string>
     <string name="testcard_failed" formatted="false">The test card could not be made</string>
     <string name="testcard_no_photo">No HDR photo in the Camera folder to make the card from</string>

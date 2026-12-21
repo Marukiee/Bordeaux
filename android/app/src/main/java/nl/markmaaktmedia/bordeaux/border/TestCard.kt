@@ -18,9 +18,13 @@ import kotlin.math.max
 
 /**
  * A card to post on Instagram, to find the border brightness whose white matches that of an SDR post there: white
- * patches from 0% down to [BorderLook.MIN_GLOW], each with its number, and one at the full boost, with a real HDR photo
- * as a strip between them. Square, and the patches run to the top and bottom edge: Instagram's grid shows a square post
- * with its own white above and below, so each patch meets that white straight on (Mark's idea, 2026-12-21). A card drawn from nothing did not show as HDR on Instagram, a photo with a dimmed border
+ * patches from 0% down to [LOWEST], each with its number, around a real HDR photo. Square, and the patches run to the
+ * top and bottom edge: Instagram's grid shows a square post with its own white above and below, so each patch meets
+ * that white straight on (Mark's idea, 2026-12-21).
+ *
+ * Instagram showed neither a card drawn from nothing nor one with a large full boost patch and a photo strip as HDR,
+ * while the same file was HDR in the phone's gallery and exports with a dimmed border were HDR on Instagram. So the
+ * card is as much like an export as it can be: mostly photo, no full boost patch. A card drawn from nothing did not show as HDR on Instagram, a photo with a dimmed border
  * did (Mark, 2026-12-21), so the card is made from the newest HDR photo in the Camera folder: its gain map, its
  * settings and its Exif, with the floor lowered as an export lowers it and the HDR strength worked in. A patch's number
  * is then the slider's value.
@@ -29,15 +33,19 @@ object TestCard {
     const val WIDTH = 1080
     const val HEIGHT = 1080
 
-    /** A patch: where it is on the card, and its glow; null is the full boost. */
-    data class Patch(val left: Int, val top: Int, val right: Int, val bottom: Int, val glow: Float?)
+    /** A patch: where it is on the card, and its glow. */
+    data class Patch(val left: Int, val top: Int, val right: Int, val bottom: Int, val glow: Float)
+
+    /** The lowest patch, and so the floor of the card's map: just over a stop under white on the Oppo. */
+    const val LOWEST = -0.44f
+    private const val STEP = 4
 
     /** No photo in the Camera folder has a gain map. */
     class NoHdrPhoto : Exception("no HDR photo in the Camera folder")
 
     private const val COLUMNS = 6
     private const val GAP = 12
-    private const val PATCH_HEIGHT = 360
+    private const val PATCH_HEIGHT = 180
     /** Between the patches and the photo strip. */
     private const val SPACE = 24
     private const val BACKGROUND = 0xFF6E6E6E.toInt()
@@ -45,15 +53,15 @@ object TestCard {
     /** The newest photos looked at for a gain map; a camera that shoots HDR has one in nearly every photo. */
     private const val LOOK_AT = 30
 
-    /** Where the photo goes: a strip across the middle. */
+    /** Where the photo goes: across the middle, most of the card. */
     val photoArea = PixelRect(0, PATCH_HEIGHT + SPACE, WIDTH, HEIGHT - PATCH_HEIGHT - SPACE)
 
     /**
-     * The full boost first, then 0% to -50% in steps of 5: six along the top edge, six along the bottom edge. Even
-     * pixels, as the gain map is often half size.
+     * 0% to [LOWEST] in steps of 4: six along the top edge, six along the bottom edge. Even pixels, as the gain map is
+     * often half size.
      */
     fun patches(): List<Patch> {
-        val glows = listOf<Float?>(null) + (0 downTo (BorderLook.MIN_GLOW * 100).toInt() step 5).map { it / 100f }
+        val glows = (0 downTo Math.round(LOWEST * 100) step STEP).map { it / 100f }
         val width = (WIDTH - (COLUMNS - 1) * GAP) / COLUMNS / 2 * 2
         val left = (WIDTH - COLUMNS * width - (COLUMNS - 1) * GAP) / 2 / 2 * 2
         return glows.mapIndexed { i, glow ->
@@ -154,13 +162,12 @@ object TestCard {
         }
 
         // The photo's own map, on a floor as low as the lowest patch; the rest filled in here.
-        val photoMap = requireNotNull(BorderRenderer.gainmap(source, photo, placement, BorderLook.MIN_GLOW)) { "the photo's gain map could not be read" }
+        val photoMap = requireNotNull(BorderRenderer.gainmap(source, photo, placement, LOWEST)) { "the photo's gain map could not be read" }
         val min = source.ratioMin
         val maxes = source.ratioMax
         val gamma = source.gamma
-        fun bytes(glow: Float?): IntArray = IntArray(3) { c ->
-            if (glow == null) 255
-            else GainmapMath.glowByte(GainmapMath.ratioMinFor(min[c], maxes[c], BorderLook.MIN_GLOW), maxes[c], gamma[c], glow)
+        fun bytes(glow: Float): IntArray = IntArray(3) { c ->
+            GainmapMath.glowByte(GainmapMath.ratioMinFor(min[c], maxes[c], LOWEST), maxes[c], gamma[c], glow)
         }
         val background = bytes(0f)
         val patchBytes = patches.map { bytes(it.glow) }
@@ -188,5 +195,5 @@ object TestCard {
         return card
     }
 
-    fun label(glow: Float?): String = if (glow == null) "HDR" else "${Math.round(glow * 100)}%"
+    fun label(glow: Float): String = "${Math.round(glow * 100)}%"
 }

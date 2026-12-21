@@ -64,13 +64,13 @@ class TestCardTest {
         assertEquals(TestCard.WIDTH to TestCard.HEIGHT, back.width to back.height)
         assertEquals(max, back.gainmap!!.ratioMax[0], 0.05f)
         val patches = TestCard.patches()
-        assertEquals("full boost, then 0% to -50%", 12, patches.size)
+        assertEquals("0% to -44%", 12, patches.size)
         for (p in patches) {
             // Plain white, away from the number.
             val (x, y) = TestCard.plainPoint(p)
             val c = back.getPixel(x, y)
             assertTrue("white base under ${TestCard.label(p.glow)}", listOf(c shr 16, c shr 8, c).all { (it and 0xFF) >= 250 })
-            val wanted = if (p.glow == null) max else Math.pow(max.toDouble(), p.glow.toDouble()).toFloat()
+            val wanted = Math.pow(max.toDouble(), p.glow.toDouble()).toFloat()
             assertEquals("boost of ${TestCard.label(p.glow)}", wanted, boost(back, x, y), wanted * 0.04f)
         }
     }
@@ -82,7 +82,7 @@ class TestCardTest {
             val edge = if (p.top == 0) 0 else back.height - 1
             val c = back.getPixel(x, edge)
             assertTrue("white at the edge under ${TestCard.label(p.glow)}", listOf(c shr 16, c shr 8, c).all { (it and 0xFF) >= 250 })
-            val wanted = Math.pow(max.toDouble(), p.glow!!.toDouble()).toFloat()
+            val wanted = Math.pow(max.toDouble(), p.glow.toDouble()).toFloat()
             assertEquals("boost at the edge under ${TestCard.label(p.glow)}", wanted, boost(back, x, edge), wanted * 0.05f)
         }
     }

@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.photo.Gallery
@@ -118,49 +119,26 @@ object TestCard {
         back.hasGainmap().also { back.recycle() }
     }.getOrDefault(false)
 
-    /** [photo] must have [placement]'s photo size and a gain map. */
+    /**
+     * [photo] must have [placement]'s photo size and a gain map. Everything is drawn first and the gain map goes on
+     * last, a new one: on a phone the card lost its gain map when the patches were drawn on after it.
+     */
     fun render(context: Context, photo: Bitmap, placement: Placement, strength: Float): Bitmap {
         val source = requireNotNull(photo.gainmap) { "the photo has no gain map" }
-        // The photo with its own map, on a floor as low as the lowest patch, everything else filled in below.
-        val card = BorderRenderer.render(photo, placement, BorderLook(color = BACKGROUND, glow = BorderLook.MIN_GLOW), strength)
-        val gainmap = requireNotNull(card.gainmap) { "the card lost its gain map" }
         val patches = patches()
 
-        val min = source.ratioMin
-        val maxes = source.ratioMax
-        val gamma = source.gamma
-        fun bytes(glow: Float?): IntArray = IntArray(3) { c ->
-            if (glow == null) 255
-            else GainmapMath.glowByte(GainmapMath.ratioMinFor(min[c], maxes[c], BorderLook.MIN_GLOW), maxes[c], gamma[c], glow)
-        }
-        val background = bytes(0f)
-        val patchBytes = patches.map { bytes(it.glow) }
-
-        // A gain map read back from a bitmap is immutable on a phone (Robolectric let it pass): change a copy.
-        val contents = gainmap.gainmapContents.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, true) }
-        val single = contents.config == Bitmap.Config.ALPHA_8
-        val bpp = if (single) 1 else 4
-        val raw = ByteArray(contents.rowBytes * contents.height).also { contents.copyPixelsToBuffer(ByteBuffer.wrap(it)) }
-        val sx = contents.width.toDouble() / WIDTH
-        val sy = contents.height.toDouble() / HEIGHT
-        val window = placement.window
-        for (y in 0 until contents.height) {
-            val cy = ((y + 0.5) / sy).toInt()
-            for (x in 0 until contents.width) {
-                val cx = ((x + 0.5) / sx).toInt()
-                if (cx in window.left until window.right && cy in window.top until window.bottom) continue
-                val i = patches.indexOfFirst { cx in it.left until it.right && cy in it.top until it.bottom }
-                val value = if (i >= 0) patchBytes[i] else background
-                val at = y * contents.rowBytes + x * bpp
-                if (single) raw[at] = value[0].toByte()
-                else { raw[at] = value[0].toByte(); raw[at + 1] = value[1].toByte(); raw[at + 2] = value[2].toByte() }
-            }
-        }
-        contents.copyPixelsFromBuffer(ByteBuffer.wrap(raw))
-        gainmap.gainmapContents = contents
-        card.gainmap = gainmap
-
+        val card = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888, false, BorderRenderer.outputSpace(photo.colorSpace))
+        card.eraseColor(Color.pack(BACKGROUND))
         val canvas = Canvas(card)
+        val window = placement.window
+        canvas.save()
+        canvas.clipRect(window.left, window.top, window.right, window.bottom)
+        canvas.drawBitmap(
+            photo, null,
+            Rect(placement.photoX, placement.photoY, placement.photoX + placement.photoWidth, placement.photoY + placement.photoHeight),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        canvas.restore()
         val white = Paint().apply { color = Color.WHITE }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = INK
@@ -174,6 +152,39 @@ object TestCard {
             val y = if (p.top == 0) p.bottom - 24f else p.top + 24f + text.textSize * 0.75f
             canvas.drawText(label(p.glow), p.left + 16f, y, text)
         }
+
+        // The photo's own map, on a floor as low as the lowest patch; the rest filled in here.
+        val photoMap = requireNotNull(BorderRenderer.gainmap(source, photo, placement, BorderLook.MIN_GLOW)) { "the photo's gain map could not be read" }
+        val min = source.ratioMin
+        val maxes = source.ratioMax
+        val gamma = source.gamma
+        fun bytes(glow: Float?): IntArray = IntArray(3) { c ->
+            if (glow == null) 255
+            else GainmapMath.glowByte(GainmapMath.ratioMinFor(min[c], maxes[c], BorderLook.MIN_GLOW), maxes[c], gamma[c], glow)
+        }
+        val background = bytes(0f)
+        val patchBytes = patches.map { bytes(it.glow) }
+
+        val contents = photoMap.gainmapContents.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, true) }
+        val single = contents.config == Bitmap.Config.ALPHA_8
+        val bpp = if (single) 1 else 4
+        val raw = ByteArray(contents.rowBytes * contents.height).also { contents.copyPixelsToBuffer(ByteBuffer.wrap(it)) }
+        val sx = contents.width.toDouble() / WIDTH
+        val sy = contents.height.toDouble() / HEIGHT
+        for (y in 0 until contents.height) {
+            val cy = ((y + 0.5) / sy).toInt()
+            for (x in 0 until contents.width) {
+                val cx = ((x + 0.5) / sx).toInt()
+                if (cx in window.left until window.right && cy in window.top until window.bottom) continue
+                val i = patches.indexOfFirst { cx in it.left until it.right && cy in it.top until it.bottom }
+                val value = if (i >= 0) patchBytes[i] else background
+                val at = y * contents.rowBytes + x * bpp
+                if (single) raw[at] = value[0].toByte()
+                else { raw[at] = value[0].toByte(); raw[at + 1] = value[1].toByte(); raw[at + 2] = value[2].toByte() }
+            }
+        }
+        contents.copyPixelsFromBuffer(ByteBuffer.wrap(raw))
+        card.gainmap = BorderRenderer.withStrength(BorderRenderer.copyMetadata(photoMap, contents), strength)
         return card
     }
 

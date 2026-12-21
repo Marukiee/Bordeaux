@@ -61,7 +61,8 @@ object BorderRenderer {
         return base
     }
 
-    private fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, glow: Float): Gainmap? {
+    /** The gain map [render] puts on the result: the photo's own under the window, the glow's value around it. */
+    internal fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, glow: Float): Gainmap? {
         var contents = source.gainmapContents
         val single = contents.config == Bitmap.Config.ALPHA_8
         if (!single && contents.config != Bitmap.Config.ARGB_8888) contents = contents.copy(Bitmap.Config.ARGB_8888, false) ?: return null

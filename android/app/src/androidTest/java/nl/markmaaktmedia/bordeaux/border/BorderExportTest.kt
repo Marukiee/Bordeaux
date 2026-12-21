@@ -93,12 +93,32 @@ class BorderExportTest {
         assertEquals(1f, g.minDisplayRatioForHdrTransition, 0.01f)
     }
 
-    @Test fun aThinBorderIsNotReportedAsWrong() {
-        // 2.5% in the photo's own shape: too thin to sample well, so it is not checked rather than called not neutral.
+    @Test fun theDefaultBorderIsCheckedInACorner() {
+        // 2.5% in the photo's own shape: 7 gain map pixels, too thin for the middle of a band, so a corner is read.
         val src = hdrSource("thin.jpg")
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(format = Format.Original))
         assertTrue("problems: ${out.verification.problems}", out.verification.ok)
         assertTrue(out.verification.hdrOk)
+        assertTrue("corner measured", out.verification.borderChecked)
+    }
+
+    @Test fun aBusyPhotoNextToAThinBorderIsNotCalledWrong() {
+        // The photo's gain map changes as hard as it can right up to the border, in three channels and at quality 90:
+        // what JPEG rings into the corner it reads must stay within its tolerance.
+        val w = 2000
+        val h = 1500
+        val contents = Bitmap.createBitmap(w / 4, h / 4, Bitmap.Config.ARGB_8888)
+        for (y in 0 until contents.height) for (x in 0 until contents.width) {
+            val on = (x / 6 + y / 6) % 2 == 0
+            contents.setPixel(x, y, if (on) Color.rgb(255, 0, 255) else Color.rgb(0, 255, 0))
+        }
+        val gainmap = UltraHdrFixtures.gainmap(w, h, config = Bitmap.Config.ARGB_8888, ratioMin = 0.5f, ratioMax = 8f).apply {
+            gainmapContents = contents
+        }
+        val src = UltraHdrFixtures.writeUltraHdr(File(context.cacheDir, "busy.jpg"), w, h, gainmap = gainmap)
+        val out = Exporter.encode(context, Uri.fromFile(src), w, h, ExportSettings(format = Format.Original, quality = 90))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue("corner measured", out.verification.borderChecked)
     }
 
     @Test fun aFullGlowUsesTheFullBoost() {

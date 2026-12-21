@@ -52,6 +52,9 @@ object Gallery {
         else -> GalleryAccess.None
     }
 
+    /** Android hands over the original bytes, GPS included; without it the location is taken out of every photo. */
+    fun locationAllowed(context: Context): Boolean = granted(context, Manifest.permission.ACCESS_MEDIA_LOCATION)
+
     private fun granted(context: Context, permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -63,6 +66,8 @@ object Gallery {
         MediaStore.MediaColumns.HEIGHT,
         MediaStore.MediaColumns.ORIENTATION,
         MediaStore.MediaColumns.IS_FAVORITE,
+        MediaStore.MediaColumns.DATE_TAKEN,
+        MediaStore.MediaColumns.DATE_MODIFIED,
     )
 
     val CAMERA_FOLDER = "${Environment.DIRECTORY_DCIM}/Camera/"
@@ -78,10 +83,13 @@ object Gallery {
         putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$path%"))
     }
 
-    /** Newest first. Blocking: call it off the main thread. */
-    fun query(resolver: ContentResolver, filter: GalleryFilter, limit: Int = 0): List<GalleryPhoto> {
+    /**
+     * Newest first. Blocking: call it off the main thread. Sorted here, not by MediaStore: a photo without an Exif date
+     * (a download, a picture from a chat app) has no DATE_TAKEN, and sorted on that alone it sinks below years of
+     * camera photos. Such a photo counts by when its file was last written.
+     */
+    fun query(resolver: ContentResolver, filter: GalleryFilter): List<GalleryPhoto> {
         val args = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.MediaColumns.DATE_TAKEN} DESC, ${MediaStore.MediaColumns._ID} DESC")
             when (filter) {
                 // The documented filter; favourites are not left out by default, so MATCH_ONLY is what narrows it down.
                 GalleryFilter.Favourites -> putInt(MediaStore.QUERY_ARG_MATCH_FAVORITE, MediaStore.MATCH_ONLY)
@@ -89,22 +97,33 @@ object Gallery {
                 GalleryFilter.Keeper -> folder(KEEPER_FOLDER)
                 GalleryFilter.All -> Unit
             }
-            if (limit > 0) putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
         }
-        val photos = ArrayList<GalleryPhoto>()
+        val photos = ArrayList<Dated>()
         resolver.query(collection, projection, args, null)?.use { c ->
             val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val w = c.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH)
             val h = c.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT)
             val orientation = c.getColumnIndexOrThrow(MediaStore.MediaColumns.ORIENTATION)
             val favourite = c.getColumnIndexOrThrow(MediaStore.MediaColumns.IS_FAVORITE)
+            val taken = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN)
+            val modified = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
             while (c.moveToNext()) {
                 val (width, height) = shown(c.getInt(w), c.getInt(h), c.getInt(orientation))
-                photos += GalleryPhoto(Uri.withAppendedPath(collection, c.getLong(id).toString()), width, height, c.getInt(favourite) != 0)
+                val key = c.getLong(id)
+                // DATE_TAKEN is in milliseconds, DATE_MODIFIED in seconds.
+                val date = if (c.isNull(taken)) c.getLong(modified) * 1000 else c.getLong(taken)
+                photos += Dated(GalleryPhoto(Uri.withAppendedPath(collection, key.toString()), width, height, c.getInt(favourite) != 0), date, key)
             }
         }
-        return photos
+        return newestFirst(photos)
     }
+
+    /** A photo with what it is sorted on. */
+    internal class Dated(val photo: GalleryPhoto, val date: Long, val id: Long)
+
+    /** By date, the newest first; on the same date the one added last first. */
+    internal fun newestFirst(photos: List<Dated>): List<GalleryPhoto> =
+        photos.sortedWith(compareByDescending<Dated> { it.date }.thenByDescending { it.id }).map { it.photo }
 
     /**
      * WIDTH and HEIGHT are indexed from the stored image and ORIENTATION separately from the Exif, so a portrait photo

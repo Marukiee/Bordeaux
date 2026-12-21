@@ -18,9 +18,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Only the first time: after a rotation the photos are already in the strip.
-        if (savedInstanceState == null) receive(intent)
+        // Once per model: after a rotation the photos are already in the strip. Reopened from Recents, a share is
+        // replayed with its read grant long gone, so that one is left alone.
+        if (!vm.received) {
+            vm.received = true
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) receive(intent)
+        }
         setContent { BordeauxTheme(graph.prefs.appearance.collectAppearance()) { AppRoot(vm) } }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Swiped away from Recents, the app gets no moment later on to write what was just set.
+        graph.edits.flush()
     }
 
     override fun onNewIntent(intent: Intent) {

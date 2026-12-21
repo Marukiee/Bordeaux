@@ -1,7 +1,19 @@
 package nl.markmaaktmedia.bordeaux.data
 
 import android.net.Uri
+import android.provider.MediaStore
 import android.util.AtomicFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import org.json.JSONObject
@@ -31,6 +43,12 @@ data class PhotoEdit(
     fun isSaved(defaults: ExportSettings): Boolean = saved != null && saved == ExportMark.of(applyTo(defaults), slides, hdr)
 
     val isEmpty: Boolean get() = strength == null && glow == null && slides == 0 && saved == null
+}
+
+/** [uri]'s edit after [change]; one with nothing left in it goes. */
+fun Map<Uri, PhotoEdit>.edited(uri: Uri, change: (PhotoEdit) -> PhotoEdit): Map<Uri, PhotoEdit> {
+    val next = change(this[uri] ?: PhotoEdit())
+    return if (next.isEmpty) this - uri else this + (uri to next)
 }
 
 /**
@@ -74,11 +92,12 @@ class PhotoEditStore(file: File) {
         val photos = root.getJSONObject("photos")
         buildMap {
             for (key in photos.keys()) {
-                val o = photos.getJSONObject(key)
+                // One entry that cannot be read costs only that photo, not every edit and tick.
+                val o = photos.optJSONObject(key) ?: continue
                 val edit = PhotoEdit(
-                    strength = o.optDouble("strength").takeUnless { it.isNaN() }?.toFloat(),
-                    glow = o.optDouble("glow").takeUnless { it.isNaN() }?.toFloat(),
-                    slides = o.optInt("slides", 0),
+                    strength = o.optDouble("strength").takeIf { it.isFinite() }?.toFloat(),
+                    glow = o.optDouble("glow").takeIf { it.isFinite() }?.toFloat(),
+                    slides = o.optInt("slides", 0).coerceAtLeast(0),
                     saved = o.optString("saved").ifEmpty { null },
                     hdr = o.optBoolean("hdr", false),
                 )
@@ -95,8 +114,9 @@ class PhotoEditStore(file: File) {
             photos.put(
                 uri.toString(),
                 JSONObject().apply {
-                    e.strength?.let { put("strength", it.toDouble()) }
-                    e.glow?.let { put("glow", it.toDouble()) }
+                    // JSON has no NaN: one would make every later write fail.
+                    e.strength?.takeIf { it.isFinite() }?.let { put("strength", it.toDouble()) }
+                    e.glow?.takeIf { it.isFinite() }?.let { put("glow", it.toDouble()) }
                     if (e.slides > 0) put("slides", e.slides)
                     e.saved?.let { put("saved", it) }
                     if (e.hdr) put("hdr", true)
@@ -112,5 +132,45 @@ class PhotoEditStore(file: File) {
             file.failWrite(out)
             throw e
         }
+    }
+}
+
+/**
+ * The edits of every photo, once per process. A share from another app opens a second Bordeaux window with its own
+ * view model; with a copy each, the last one to write would wipe the other's ticks. Written a moment after the last
+ * change, so a drag is one write, and at once when the app goes to the background ([flush]).
+ */
+@OptIn(FlowPreview::class)
+class PhotoEdits(private val store: PhotoEditStore, private val scope: CoroutineScope) {
+    private val _edits = MutableStateFlow<Map<Uri, PhotoEdit>>(emptyMap())
+    val edits: StateFlow<Map<Uri, PhotoEdit>> = _edits.asStateFlow()
+
+    private val writing = Mutex()
+    /** What the file holds, so nothing is written twice and nothing before the file was read. */
+    private var written: Map<Uri, PhotoEdit>? = null
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            val kept = store.load()
+            writing.withLock { written = kept }
+            // Anything set while the file was read wins over what was in it.
+            _edits.update { kept + it }
+            _edits.debounce(300).collect { write(it) }
+        }
+    }
+
+    fun update(change: (Map<Uri, PhotoEdit>) -> Map<Uri, PhotoEdit>) = _edits.update(change)
+
+    /** Writes what is not written yet, now. */
+    fun flush() {
+        scope.launch(Dispatchers.IO) { write(_edits.value) }
+    }
+
+    private suspend fun write(edits: Map<Uri, PhotoEdit>) = writing.withLock {
+        val last = written ?: return@withLock
+        // A photo shared from another app comes with a URI that only works while that share lasts: no use keeping it.
+        val keep = edits.filterKeys { it.authority == MediaStore.AUTHORITY }
+        if (keep == last) return@withLock
+        runCatching { store.save(keep) }.onSuccess { written = keep }
     }
 }

@@ -106,7 +106,9 @@ object BorderLayout {
         val f = fraction.coerceIn(0f, MAX_FRACTION).toDouble()
         val ratio = format.ratio
         return when {
-            ratio == null && size == ExportSize.Instagram -> instagram(sourceWidth, sourceHeight, f)
+            // A long screenshot at 1080 wide can be taller than JPEG allows (65535): then as for Full, capped at MAX_EDGE.
+            ratio == null && size == ExportSize.Instagram -> instagram(sourceWidth, sourceHeight, f).takeIf { it.height <= MAX_EDGE }
+                ?: full(sourceWidth, sourceHeight, f)
             ratio == null -> full(sourceWidth, sourceHeight, f)
             size == ExportSize.Instagram -> fixedInstagram(sourceWidth, sourceHeight, f, ratio.toDouble())
             else -> fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
@@ -198,6 +200,8 @@ object BorderLayout {
         if (a >= w.toDouble() / h) max(1, (h * a).roundToInt()) to h else w to max(1, (w / a).roundToInt())
 
     internal fun alignDown(v: Int): Int = v / ALIGN * ALIGN
+
+    internal fun alignUp(v: Int): Int = (v + ALIGN - 1) / ALIGN * ALIGN
 
     private fun snap(exact: Double, maxBorder: Int): Int {
         if (exact <= 0.0) return 0

@@ -234,8 +234,9 @@ private fun StripTile(
     val px = with(density) { StripHeight.roundToPx() }
     // A chosen photo brings its own small copy, with the gain map; going through a tab the gallery's thumbnail does.
     val own = photo?.thumb
-    val image: ImageBitmap? by produceState(own?.asImageBitmap() ?: thumbs.cached(uri)?.asImageBitmap(), uri, own) {
-        if (value == null && !waiting) value = thumbs.load(uri, (px * ratio).toInt(), px)?.asImageBitmap()
+    val image: ImageBitmap? by produceState(own?.asImageBitmap() ?: thumbs.cached(uri)?.asImageBitmap(), uri, own, waiting) {
+        // The photo's own copy wins when it arrives later; a shared photo often has no thumbnail in Android's cache.
+        value = own?.asImageBitmap() ?: value ?: if (waiting) null else thumbs.load(uri, (px * ratio).toInt(), px)?.asImageBitmap()
     }
     Box(
         Modifier.height(StripHeight).width(StripHeight * ratio).clip(TileShape).border(3.dp, ring, TileShape)

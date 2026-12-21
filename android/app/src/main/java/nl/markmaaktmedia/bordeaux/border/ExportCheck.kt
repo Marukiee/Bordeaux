@@ -52,11 +52,16 @@ object ExportCheck {
     private const val TOLERANCE = 0.01f
     /** JPEG keeps a flat area within a step or two; more than this is a wrong value, not compression. */
     private const val BORDER_TOLERANCE = 3
+    /** One JPEG block (8 px) of border at least: in a thinner band the photo's edge rings into the sample. */
     private const val MIN_SAMPLE_BAND = 8
+    /** A corner of border both ways, at least this deep in gain map pixels, for a border too thin for a band. */
+    private const val MIN_CORNER = 3
+    /** In a corner the photo shares the JPEG block (with colour, a 16 px one), so it may ring in a little more. */
+    private const val CORNER_TOLERANCE = 6
 
     /**
      * Decodes [jpeg] and compares it with what was meant: the size of [placement], the settings of [expected] (null when
-     * no gain map was meant) and, when the border is wide enough to measure, [borderFill] in the middle of the top border.
+     * no gain map was meant) and, when the border is wide enough to measure, [borderFill] in the border ([borderValue]).
      */
     fun verify(jpeg: ByteArray, placement: Placement, expected: GainmapMeta?, borderFill: IntArray?): Verification {
         val xmp = contains(jpeg, "http://ns.adobe.com/hdr-gain-map/1.0/")
@@ -84,10 +89,11 @@ object ExportCheck {
             } else {
                 if (!sameMetadata(expected, GainmapMeta.of(gainmap))) problems += Problem.MetadataChanged
                 if (borderFill != null) {
-                    val value = borderValue(gainmap.gainmapContents, placement)
-                    if (value != null) {
+                    val sample = borderValue(gainmap.gainmapContents, placement)
+                    if (sample != null) {
                         borderChecked = true
-                        if (value.indices.any { abs(value[it] - borderFill[it]) > BORDER_TOLERANCE }) problems += Problem.BorderNotNeutral
+                        val value = sample.values
+                        if (value.indices.any { abs(value[it] - borderFill[it]) > sample.tolerance }) problems += Problem.BorderNotNeutral
                     }
                 }
             }
@@ -107,26 +113,62 @@ object ExportCheck {
             close(a.minDisplayRatioForHdrTransition, b.minDisplayRatioForHdrTransition)
     }
 
+    /** A gain map value read from the border, per channel, and how far JPEG may have moved it there. */
+    class BorderSample(val values: IntArray, val tolerance: Int)
+
     /**
-     * The stored gain map value in the middle of the top border, per channel (one value for a single-channel map). Null
-     * when the border is less than three gain map pixels high: then there is no middle to measure.
+     * The stored gain map value in the border, per channel (one value for a single-channel map). In the middle of the
+     * widest band when that is a JPEG block deep; otherwise in the outer pixel of the deepest corner, which the default
+     * 2.5% leaves (27 px is 7 gain map pixels). Null when there is no border to measure at all.
      */
-    fun borderValue(contents: Bitmap, placement: Placement): IntArray? {
+    fun borderValue(contents: Bitmap, placement: Placement): BorderSample? {
+        val sx = contents.width.toDouble() / placement.width
         val sy = contents.height.toDouble() / placement.height
-        // One JPEG block (8 px) of border at least: in a thinner band the photo's edge rings into the sample.
-        if (placement.topBand * sy < MIN_SAMPLE_BAND) return null
-        val x = (contents.width / 2).coerceIn(0, contents.width - 1)
-        val y = (placement.topBand / 2.0 * sy).toInt().coerceIn(0, contents.height - 1)
+        val w = placement.window
+        val cx = contents.width / 2
+        val cy = contents.height / 2
+        val (x, y, tolerance) = if (w.isEmpty) {
+            Triple(cx, cy, BORDER_TOLERANCE)
+        } else {
+            val top = w.top * sy
+            val bottom = (placement.height - w.bottom) * sy
+            val left = w.left * sx
+            val right = (placement.width - w.right) * sx
+            // Each band runs the whole width or height, so its middle is border.
+            val bands = listOf(
+                Triple(top, cx, (w.top / 2.0 * sy).toInt()),
+                Triple(bottom, cx, ((w.bottom + placement.height) / 2.0 * sy).toInt()),
+                Triple(left, (w.left / 2.0 * sx).toInt(), cy),
+                Triple(right, ((w.right + placement.width) / 2.0 * sx).toInt(), cy),
+            )
+            val band = bands.maxBy { it.first }
+            if (band.first >= MIN_SAMPLE_BAND) {
+                Triple(band.second, band.third, BORDER_TOLERANCE)
+            } else {
+                val corners = listOf(
+                    Triple(minOf(top, left), 0, 0),
+                    Triple(minOf(top, right), contents.width - 1, 0),
+                    Triple(minOf(bottom, left), 0, contents.height - 1),
+                    Triple(minOf(bottom, right), contents.width - 1, contents.height - 1),
+                )
+                val corner = corners.maxBy { it.first }
+                if (corner.first < MIN_CORNER) return null
+                Triple(corner.second, corner.third, CORNER_TOLERANCE)
+            }
+        }
+        val px = x.coerceIn(0, contents.width - 1)
+        val py = y.coerceIn(0, contents.height - 1)
         val raw = ByteArray(contents.rowBytes * contents.height)
         contents.copyPixelsToBuffer(ByteBuffer.wrap(raw))
-        return when (contents.config) {
-            Bitmap.Config.ALPHA_8 -> intArrayOf(raw[y * contents.rowBytes + x].toInt() and 0xFF)
+        val values = when (contents.config) {
+            Bitmap.Config.ALPHA_8 -> intArrayOf(raw[py * contents.rowBytes + px].toInt() and 0xFF)
             Bitmap.Config.ARGB_8888 -> {
-                val p = y * contents.rowBytes + x * 4
+                val p = py * contents.rowBytes + px * 4
                 intArrayOf(raw[p].toInt() and 0xFF, raw[p + 1].toInt() and 0xFF, raw[p + 2].toInt() and 0xFF)
             }
-            else -> null
+            else -> return null
         }
+        return BorderSample(values, tolerance)
     }
 
     private fun contains(bytes: ByteArray, text: String): Boolean {

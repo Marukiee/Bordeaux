@@ -23,9 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,9 +71,14 @@ import kotlin.math.roundToInt
 @Composable
 internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int, failed: Boolean = false) {
     val resolver = LocalContext.current.contentResolver
+    // Null while it is being read; a decode that gave nothing (out of memory, say) is a message, not an endless spinner.
+    var unreadable by remember(photo?.uri) { mutableStateOf(false) }
     val large: Bitmap? by produceState<Bitmap?>(null, photo?.uri) {
         value = null
-        if (photo != null) value = withContext(Dispatchers.IO) { PhotoProbe.preview(resolver, photo.uri) }
+        if (photo != null) {
+            value = withContext(PreviewDecode) { PhotoProbe.preview(resolver, photo.uri) }
+            unreadable = value == null && photo.thumb == null
+        }
     }
     val fraction by animateFloatAsState(settings.fraction, BordeauxMotion.spatial(), label = "fraction")
     val placements = photo?.let { Exporter.plan(it.width, it.height, settings.copy(fraction = fraction), slides).outputs }.orEmpty()
@@ -85,7 +92,7 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int,
     val base = large ?: photo?.thumb
     val shown: Bitmap? by produceState(base, base, strength) {
         val b = base
-        value = if (b == null || !b.hasGainmap() || strength >= 1f) b else withContext(Dispatchers.Default) { HdrPreview.photo(b, strength) }
+        value = if (b == null || !b.hasGainmap() || strength >= 1f) b else withContext(PreviewWork) { HdrPreview.photo(b, strength) }
     }
     val glowPatch: Bitmap? by produceState<Bitmap?>(null, base, settings.look.color, settings.look.glow, strength) {
         val gainmap = base?.takeIf { it.hasGainmap() }?.gainmap
@@ -102,7 +109,7 @@ internal fun Preview(photo: PickedPhoto?, settings: ExportSettings, slides: Int,
             contentAlignment = Alignment.Center,
         ) {
             when {
-                failed && photo == null -> Text(
+                (failed && photo == null) || (unreadable && image == null) -> Text(
                     stringResource(R.string.photos_unreadable_this),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
@@ -201,3 +208,12 @@ internal fun PlacedPhoto(
         }
     }
 }
+
+/**
+ * One preview decode at a time. A decode cannot be stopped halfway, so tapping through a strip of 50 MP photos would
+ * otherwise run them side by side; with one at a time, those already passed by are skipped before they start.
+ */
+private val PreviewDecode = Dispatchers.IO.limitedParallelism(1)
+
+/** The same for the HDR strength: a drag asks for a new copy at every step, only the last one matters. */
+private val PreviewWork = Dispatchers.Default.limitedParallelism(1)

@@ -122,4 +122,18 @@ class JpegEditTest {
     @Test fun notAJpeg() {
         assertNull(JpegEdit.segments(byteArrayOf(1, 2, 3, 4)))
     }
+
+    @Test fun fillBytesUpToTheEndAreNoJpegAndNoCrash() {
+        val f = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
+        assertNull(JpegEdit.segments(f))
+    }
+
+    @Test fun aWildMpfOffsetIsNoCrash() {
+        val f = ultraHdrLike(little = false)
+        val tiff = f.indexOfSequence("MPF\u0000".toByteArray()) + 4
+        // The offset of the first IFD, far beyond the file (as an Int it would be negative).
+        for (i in 0..3) f[tiff + 4 + i] = (if (i < 3) 0xFF else 0xF0).toByte()
+        assertNull(JpegEdit.mpfImages(f))
+        assertNotNull(JpegEdit.putExif(f, exif))
+    }
 }

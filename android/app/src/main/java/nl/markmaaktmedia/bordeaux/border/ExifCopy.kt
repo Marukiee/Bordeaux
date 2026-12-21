@@ -52,6 +52,8 @@ object ExifCopy {
         val tags = try {
             val exif = read(context, Gallery.original(context, source)) ?: read(context, source) ?: return null
             (camera + if (keepLocation) location else emptyList()).mapNotNull { tag -> exif.getAttribute(tag)?.let { tag to it } }
+                // ExifInterface fills in LightSource 0 ("unknown") on every file it reads: that is not the photo's own.
+                .filterNot { (tag, value) -> tag == ExifInterface.TAG_LIGHT_SOURCE && value == "0" }
         } catch (_: Exception) {
             return null
         }

@@ -115,8 +115,8 @@ object Exporter {
                 val name = if (slide > 0) "${base}_%02d.jpg".format(Locale.ROOT, slide) else "$base.jpg"
                 saved += Exported(save(context, e.bytes, name), name, e.verification, e.exif, slide)
             }
-        } catch (e: Exception) {
-            // Half a carousel is worse than none: take back what was saved.
+        } catch (e: Throwable) {
+            // Half a carousel is worse than none: take back what was saved. Out of memory too, not only exceptions.
             saved.forEach { runCatching { context.contentResolver.delete(it.uri, null, null) } }
             throw e
         }
@@ -158,8 +158,9 @@ object Exporter {
         try {
             resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("cannot write the new photo")
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+        } catch (e: Throwable) {
+            // No hidden half-written photo left behind, also when memory ran out.
+            runCatching { resolver.delete(uri, null, null) }
             throw e
         }
         return uri

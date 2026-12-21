@@ -1,5 +1,6 @@
 package nl.markmaaktmedia.bordeaux
 
+import android.graphics.Bitmap
 import android.net.Uri
 import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
@@ -115,5 +116,32 @@ class PhotosStateTest {
         val s = batch(a).edited(a) { it.copy(glow = 1f) }
         assertEquals(PhotoEdit(glow = 1f), s.edits[a])
         assertTrue(s.edited(a) { it.copy(glow = null) }.edits.isEmpty())
+    }
+
+    @Test fun aSecondReadWithoutASmallCopyKeepsTheFirst() {
+        // Opened and chosen at once: the read for the editor (no small copy) can finish after the one for the strip.
+        val thumb = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888)
+        val s = batch(a).read(a, photo(a).copy(thumb = thumb)).read(a, photo(a))
+        assertEquals(thumb, s.current?.thumb)
+    }
+
+    @Test fun takingOutAPhotoLetsGoOfItsSmallCopy() {
+        val thumb = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888)
+        val s = batch(a, b).read(a, photo(a).copy(thumb = thumb))
+        assertNull(s.without(a).read[a]?.thumb)
+        assertNull(s.cleared().read[a]?.thumb)
+        // Still known, so going back to it in a tab needs no new read.
+        assertEquals(4000, s.cleared().read[a]?.width)
+    }
+
+    @Test fun clearingWhileSaveAllIsBusyLetsItFinish() {
+        val busy = batch(a, b).read(a, photo(a)).copy(export = ExportState.Working(ExportJob(listOf(a), ExportSettings(), emptyMap()), 0))
+        val s = busy.cleared()
+        assertTrue(s.chosen.isEmpty())
+        assertFalse(s.editing)
+        // Still busy, so no second save can start next to it.
+        assertTrue(s.export is ExportState.Working)
+        // A finished batch is cleared with it.
+        assertEquals(ExportState.Idle, busy.copy(export = ExportState.Failed("x")).cleared().export)
     }
 }

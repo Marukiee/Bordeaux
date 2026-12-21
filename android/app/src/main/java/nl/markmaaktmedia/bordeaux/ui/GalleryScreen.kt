@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -153,11 +154,16 @@ fun GalleryScreen(
     val filter = tapped ?: start
     var refresh by remember { mutableIntStateOf(0) }
 
+    // Asked without Android showing why to ask, in a row. A dialog closed without an answer counts once, so only the
+    // second one in a row means Android no longer asks at all.
+    var quiet by rememberSaveable { mutableIntStateOf(0) }
+    var rationaleBefore by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         access = Gallery.access(context)
-        // No dialog and no answer twice in a row means Android no longer asks: only the settings can help then.
-        blocked = access == GalleryAccess.None &&
-            context.findActivity()?.shouldShowRequestPermissionRationale(android.Manifest.permission.READ_MEDIA_IMAGES) == false
+        val rationale = context.findActivity()?.shouldShowRequestPermissionRationale(android.Manifest.permission.READ_MEDIA_IMAGES) == true
+        quiet = if (access == GalleryAccess.None && !rationale) quiet + 1 else 0
+        // Said no after saying no before (Android stops asking then), or nothing happened twice: only the settings help.
+        blocked = access == GalleryAccess.None && !rationale && (rationaleBefore || quiet >= 2)
         refresh++
     }
     // The guide asks to look again on every return: the person may have changed access or the photos meanwhile.
@@ -172,20 +178,25 @@ fun GalleryScreen(
         seen = unreadable
     }
 
-    val photos by produceState<List<GalleryPhoto>?>(null, access, filter, refresh) {
+    // With the tab it belongs to: right after a tap on another tab the old photos still show for a moment.
+    val loaded by produceState<Pair<GalleryFilter?, List<GalleryPhoto>>?>(null, access, filter, refresh) {
         if (access == GalleryAccess.None) {
-            value = emptyList()
+            value = filter to emptyList()
             return@produceState
         }
         val chosenFilter = filter ?: return@produceState
-        value = withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosenFilter) }.getOrDefault(emptyList()) }
+        value = chosenFilter to withContext(Dispatchers.IO) { runCatching { Gallery.query(resolver, chosenFilter) }.getOrDefault(emptyList()) }
     }
+    val photos = loaded?.second
 
     GalleryContent(
         ui = GalleryUi(access, filter ?: GalleryFilter.All, photos.takeIf { filter != null }, chosen, unreadable = unreadable, blocked = blocked, saved = saved),
         thumbs = thumbs,
         actions = GalleryActions(
-            ask = { ask.launch(Gallery.permissions) },
+            ask = {
+                rationaleBefore = context.findActivity()?.shouldShowRequestPermissionRationale(android.Manifest.permission.READ_MEDIA_IMAGES) == true
+                ask.launch(Gallery.permissions)
+            },
             openSettings = {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                 runCatching { context.startActivity(intent) }
@@ -195,7 +206,8 @@ fun GalleryScreen(
                 if (photo.uri in chosen || chosen.size < MainViewModel.MAX_PHOTOS) onToggle(photo.uri)
                 else haptics.performHapticFeedback(HapticFeedbackType.Reject)
             },
-            open = { photo -> photos?.let { onOpen(it, photo.uri) } },
+            // Not with the previous tab's photos as the strip: that tap waits until the tab has loaded.
+            open = { photo -> loaded?.takeIf { it.first == filter }?.let { onOpen(it.second, photo.uri) } },
             clear = onClear,
             next = onNext,
             systemPicker = onSystemPicker,
@@ -336,7 +348,9 @@ private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi,
             val ratio = GalleryLayout.shownRatio(photo.ratio)
             val cell = if (row.full) Modifier.weight(ratio) else Modifier.width((ratio * row.height).dp)
             val px = with(density) { row.height.dp.roundToPx() }
-            Cell(
+            // Per photo, not per place in the row: a row keeps its key while the photos after its first one change,
+            // and a cell that only got a new photo would keep the old thumbnail.
+            key(photo.uri) { Cell(
                 photo = photo,
                 order = ui.chosen.indexOf(photo.uri),
                 selecting = ui.chosen.isNotEmpty(),
@@ -349,7 +363,7 @@ private fun PhotoRow(row: GalleryRow, photos: List<GalleryPhoto>, ui: GalleryUi,
                 onClick = { if (ui.chosen.isEmpty()) actions.open(photo) else actions.toggle(photo) },
                 onLongClick = { actions.toggle(photo) },
                 modifier = cell.fillMaxHeight(),
-            )
+            ) }
         }
     }
 }

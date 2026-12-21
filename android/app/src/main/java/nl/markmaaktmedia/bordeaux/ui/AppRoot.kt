@@ -1,5 +1,6 @@
 package nl.markmaaktmedia.bordeaux.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,8 +50,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val state by vm.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    // The settings page that is open, or null for the overview.
-    var page by remember { mutableStateOf<SettingsPage?>(null) }
+    // The settings page that is open, or null for the overview. Kept over a rotation, like the tab.
+    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
     // Android's Photo Picker, for cloud photos and for when the gallery has no access. Opens the editor on what it returns.
     val systemPick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MainViewModel.MAX_PHOTOS)) { uris ->
@@ -96,6 +97,9 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         NavItem(stringResource(R.string.nav_photos), { BordeauxIcons.Photos }),
         NavItem(stringResource(R.string.nav_settings), { BordeauxIcons.Settings }, { BordeauxIcons.SettingsFilled }),
     )
+    // In the gallery with photos chosen, back lets go of them first, as in the phone's own gallery.
+    BackHandler(enabled = tab == 0 && !state.editing && state.chosen.isNotEmpty()) { vm.clear() }
+
     val padding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 112.dp)
     val motion = MaterialTheme.motionScheme
 

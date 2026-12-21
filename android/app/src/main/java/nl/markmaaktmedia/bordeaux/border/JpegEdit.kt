@@ -32,6 +32,8 @@ object JpegEdit {
             while (marker == 0xFF && at + 2 < jpeg.size) { at++; marker = u8(jpeg, at + 1) }
             if (marker == SOS) return list
             if (marker == 0x01 || marker in 0xD0..0xD7) { p = at + 2; continue }
+            // Fill bytes up to the end leave no room for a length.
+            if (at + 4 > jpeg.size) return null
             val len = (u8(jpeg, at + 2) shl 8) or u8(jpeg, at + 3)
             if (len < 2 || at + 2 + len > jpeg.size) return null
             list += Segment(marker, at, len - 2)
@@ -98,8 +100,8 @@ object JpegEdit {
         }
         val after = mpfImages(out) ?: return null
         for (i in 1 until after.size) {
-            val start = after[i].first.toInt()
-            if (start + 1 >= out.size || u8(out, start) != 0xFF || u8(out, start + 1) != 0xD8) return null
+            val start = after[i].first
+            if (start < 0 || start + 1 >= out.size || u8(out, start.toInt()) != 0xFF || u8(out, start.toInt() + 1) != 0xD8) return null
             if (after[i].second != before[i].second) return null
         }
         return out
@@ -128,17 +130,19 @@ object JpegEdit {
                     else -> return null
                 }
                 val probe = Mpf(jpeg, tiff, little, 0, 0)
-                val ifd = tiff + probe.u32(tiff + 4).toInt()
-                if (ifd + 2 > seg.end) return null
+                // Offsets are unsigned 32-bit: counted in Long, so a wild one is out of range instead of negative.
+                val ifdAt = tiff + probe.u32(tiff + 4)
+                if (ifdAt + 2 > seg.end) return null
+                val ifd = ifdAt.toInt()
                 val n = probe.u16(ifd)
                 for (i in 0 until n) {
                     val e = ifd + 2 + 12 * i
                     if (e + 12 > seg.end) return null
                     if (probe.u16(e) != 0xB002) continue
-                    val count = (probe.u32(e + 4) / 16).toInt()
-                    val entries = tiff + probe.u32(e + 8).toInt()
+                    val count = probe.u32(e + 4) / 16
+                    val entries = tiff + probe.u32(e + 8)
                     if (count < 1 || entries + 16 * count > seg.end) return null
-                    return Mpf(jpeg, tiff, little, entries, count)
+                    return Mpf(jpeg, tiff, little, entries.toInt(), count.toInt())
                 }
                 return null
             }

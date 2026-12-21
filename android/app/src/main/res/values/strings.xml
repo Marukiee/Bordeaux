@@ -84,6 +84,8 @@
     <string name="settings_keep_hdr_sub">Write the gain map, so the photo stays HDR on Instagram</string>
     <string name="settings_remove_location">Remove location</string>
     <string name="settings_remove_location_sub">Takes the GPS position out of the saved photo. Date and camera stay in.</string>
+    <string name="settings_location_missing">Location is lost</string>
+    <string name="settings_location_missing_sub">Android does not give Bordeaux the location of your photos, so saved photos have none. Tap to allow it.</string>
     <string name="settings_quality">JPEG quality</string>
     <string name="panorama_title">Panorama</string>
     <string name="panorama_post_as">Post as</string>

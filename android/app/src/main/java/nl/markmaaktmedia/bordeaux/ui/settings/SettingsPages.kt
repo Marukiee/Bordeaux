@@ -1,5 +1,11 @@
 package nl.markmaaktmedia.bordeaux.ui.settings
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,14 +30,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
+import nl.markmaaktmedia.bordeaux.photo.Gallery
 import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.ui.PercentSlider
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
+import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
 import nl.markmaaktmedia.bordeaux.ui.components.SectionHeader
 import nl.markmaaktmedia.bordeaux.ui.components.SegmentedPillRow
@@ -136,9 +147,21 @@ internal val Qualities = listOf(90, 92, 95, 98)
 /** What every export keeps or leaves out. Border width, colour and size are chosen on the photo itself. */
 @Composable
 internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
-    val prefs = LocalContext.current.graph.prefs
+    val context = LocalContext.current
+    val prefs = context.graph.prefs
     val scope = rememberCoroutineScope()
     val settings by prefs.export.collectAsState(ExportSettings())
+    // Asked for with the photos, but it can be missing (turned off later): then the location is lost without a word.
+    var location by remember { mutableStateOf(Gallery.locationAllowed(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { location = Gallery.locationAllowed(context) }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        location = ok
+        // Android no longer asks: the app's own settings page is the way.
+        if (!ok) runCatching {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }
+    }
+    val locationMissing = settings.keepLocation && !location
 
     SettingsPageFrame(stringResource(R.string.settings_export), onBack, contentPadding) {
         SectionHeader(stringResource(R.string.badge_hdr))
@@ -161,13 +184,18 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
             }
         }
         Spacer(Modifier.height(12.dp))
+        val rows = if (locationMissing) 3 else 2
         SettingsGroup {
-            ContentRow(0, 2, BordeauxIcons.Quality, stringResource(R.string.settings_quality)) {
+            ContentRow(0, rows, BordeauxIcons.Quality, stringResource(R.string.settings_quality)) {
                 SegmentedPillRow(Qualities, settings.quality.takeIf { it in Qualities } ?: 95, { it.toString() }, { scope.launch { prefs.setQuality(it) } }, equalWidth = true)
             }
             SwitchRow(
-                1, 2, BordeauxIcons.LocationOff, stringResource(R.string.settings_remove_location), stringResource(R.string.settings_remove_location_sub),
+                1, rows, BordeauxIcons.LocationOff, stringResource(R.string.settings_remove_location), stringResource(R.string.settings_remove_location_sub),
                 !settings.keepLocation, { scope.launch { prefs.setKeepLocation(!it) } },
+            )
+            if (locationMissing) ActionRow(
+                2, rows, BordeauxIcons.Info, stringResource(R.string.settings_location_missing), stringResource(R.string.settings_location_missing_sub),
+                { askLocation.launch(Manifest.permission.ACCESS_MEDIA_LOCATION) },
             )
         }
     }

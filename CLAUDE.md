@@ -152,3 +152,18 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   galerij opent staat in Instellingen, Galerij (`gallery_start`). Terugvegen gaat zoals in MarkMySteps (`SlideHost`,
   overgenomen uit diens `SettingsForms.kt`): de editor en de instellingenpagina's volgen de duim. Carrousel begint op 2
   slides. Crash bij snel aan-uit tikken: de veer van de marge schoot onder nul, nu begrensd op 0.
+- 2026-12-21: review door een tweede model en een testagent (Mark vroeg het), alles gerepareerd. De instellingen per foto
+  staan nu één keer per proces in `Graph.edits` (`PhotoEdits`): delen opent een tweede venster met een eigen view model,
+  en met elk een kopie wiste de laatste schrijver de vinkjes van de ander. Gedeelde URI's (niet `media`) gaan niet in
+  het bestand. Een export met een probleem in de controle krijgt geen vinkje. Galerijcellen dragen `key(uri)` (anders
+  bleef een oude miniatuur staan), een tik vlak na het wisselen van tabblad wacht op de nieuwe lijst, foto's zonder
+  Exif-datum sorteren op hun bestandsdatum. De randcontrole leest de breedste band, en bij 2,5% (7 gain map-pixels) een
+  hoek met ruimere marge (`ExportCheck.borderValue`). Een geannuleerde Photo Picker opent de editor niet meer; Wissen
+  tijdens "Alle opslaan" laat die afmaken zonder tweede export ernaast. Terug laat eerst de keuze los. Uit de testronde:
+  carrouselfoto's zijn een veelvoud van 4 breed (anders sloeg een naad soms een gain map-kolom over), een heel lange
+  foto op Instagram-formaat valt terug op Full (max. `MAX_EDGE`), Fill van een panorama boven 30:1 blijft binnen het
+  geheugenbudget, `edits.json` verliest bij één kapot item alleen dat item. De sweep- en randgeval-tests van die ronde
+  staan in de suite (`LayoutSweepTest`, `JpegEditEdgeTest`, `GainmapInMemoryTest`, `ReviewFindingsTest` en meer).
+- Robolectric houdt gain maps wel in het geheugen met `@Config(sdk = [34])`; alleen `Gainmap(Gainmap, Bitmap)` (vanaf 35
+  in `copyMetadata`) faalt daar. `BorderRenderer.render` en `Resample.to` zijn dus met gain map te unit-testen; comprimeren
+  en decoderen nog steeds alleen op de emulator.

@@ -7,9 +7,13 @@ import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.border.ExportSize
 import nl.markmaaktmedia.bordeaux.border.Format
 import nl.markmaaktmedia.bordeaux.border.SlideFit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -95,5 +99,37 @@ class PhotoEditsTest {
     @Test fun theMarkNamesItsVersion() {
         assertTrue(ExportMark.of(d, 0, true).startsWith("v1;"))
         assertNotEquals(ExportMark.of(d, 0, true), ExportMark.of(d, 2, true))
+    }
+
+    /** Waits up to two seconds for [done]; the holder reads and writes on a background thread. */
+    private fun waitFor(what: String, done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 2000
+        while (!done()) {
+            check(System.currentTimeMillis() < until) { "timed out: $what" }
+            Thread.sleep(10)
+        }
+    }
+
+    @Test fun oneHolderReadsTheFileAndWritesWhatChanged() {
+        val file = File(folder.root, "edits.json")
+        val a = Uri.parse("content://media/external/images/media/1")
+        val b = Uri.parse("content://media/external/images/media/2")
+        val shared = Uri.parse("content://app.immich.provider/cache/3")
+        PhotoEditStore(file).save(mapOf(a to PhotoEdit(slides = 3)))
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val holder = PhotoEdits(PhotoEditStore(file), scope)
+            waitFor("file read") { a in holder.edits.value }
+            holder.update { it.edited(b) { e -> e.copy(strength = 0.5f) }.edited(shared) { e -> e.copy(glow = 1f) } }
+            holder.flush()
+            waitFor("written") { b in PhotoEditStore(file).load() }
+            val back = PhotoEditStore(file).load()
+            assertEquals(3, back.getValue(a).slides)
+            // A shared photo keeps its edit while the app runs, but its URI is not worth keeping in the file.
+            assertNull(back[shared])
+            assertEquals(1f, holder.edits.value.getValue(shared).glow)
+        } finally {
+            scope.cancel()
+        }
     }
 }

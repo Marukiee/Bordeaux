@@ -78,6 +78,8 @@
     <string name="settings_keep_hdr_sub">Schrijf de gain map mee, zodat de foto HDR blijft op Instagram</string>
     <string name="settings_remove_location">Locatie weghalen</string>
     <string name="settings_remove_location_sub">Haalt de GPS-positie uit de opgeslagen foto. Datum en camera blijven erin.</string>
+    <string name="settings_location_missing">Locatie gaat verloren</string>
+    <string name="settings_location_missing_sub">Android geeft Bordeaux de locatie van je foto\'s niet, dus opgeslagen foto\'s hebben er geen. Tik om het toe te staan.</string>
     <string name="settings_quality">JPEG-kwaliteit</string>
     <string name="panorama_title">Panorama</string>
     <string name="panorama_post_as">Plaatsen als</string>

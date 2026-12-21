@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -178,6 +179,8 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         var cardBusy by remember { mutableStateOf(false) }
         var cardSaved by remember { mutableStateOf(false) }
         var cardError by remember { mutableStateOf<Int?>(null) }
+        // What went wrong, for a screenshot: this is a tool to test with.
+        var cardErrorDetail by remember { mutableStateOf<String?>(null) }
         SettingsGroup {
             SwitchRow(
                 0, 4, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
@@ -203,7 +206,9 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                             val made = runCatching { withContext(Dispatchers.IO) { TestCard.save(context, settings.hdrStrength) } }
                             cardBusy = false
                             made.onSuccess { cardSaved = true; share(context, listOf(it)) }.onFailure {
+                                Log.w("Bordeaux", "test card", it)
                                 cardError = if (it is TestCard.NoHdrPhoto) R.string.testcard_no_photo else R.string.testcard_failed
+                                cardErrorDetail = if (it is TestCard.NoHdrPhoto) null else "${it.javaClass.simpleName}: ${it.message}"
                             }
                         }
                     }
@@ -212,7 +217,7 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         }
         cardError?.let { error ->
             BordeauxDialog(
-                title = stringResource(error), onDismiss = { cardError = null },
+                title = stringResource(error), onDismiss = { cardError = null }, body = cardErrorDetail,
                 icon = BordeauxIcons.Error, iconTint = MaterialTheme.colorScheme.error,
                 actions = { PrimaryPillButton(label = stringResource(R.string.generic_ok), onClick = { cardError = null }) },
             )

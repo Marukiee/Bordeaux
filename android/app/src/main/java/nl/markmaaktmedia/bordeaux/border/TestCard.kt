@@ -130,7 +130,8 @@ object TestCard {
         val background = bytes(0f)
         val patchBytes = patches.map { bytes(it.glow) }
 
-        val contents = gainmap.gainmapContents
+        // A gain map read back from a bitmap is immutable on a phone (Robolectric let it pass): change a copy.
+        val contents = gainmap.gainmapContents.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, true) }
         val single = contents.config == Bitmap.Config.ALPHA_8
         val bpp = if (single) 1 else 4
         val raw = ByteArray(contents.rowBytes * contents.height).also { contents.copyPixelsToBuffer(ByteBuffer.wrap(it)) }

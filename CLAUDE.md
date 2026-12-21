@@ -183,8 +183,10 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
 - 2026-12-21 (avond): de rand van een Bordeaux-post gloeide op Instagram feller dan de SDR-posts. Uitgezocht: de rand
   staat op boost 1,0, Instagram laat HDR-wit feller zien. Felheid kan nu onder 0% (zie HDR-pijplijn). De stand die op
   Instagram gelijk is aan SDR-wit moet Mark nog vinden: daarvoor maakt Instellingen, Export een testkaart
-  (`TestCard`): witte vlakken van HDR en 0% tot -50% met hun getal, met de gain map van de Oppo en de standaard
-  HDR-sterkte, zodat het getal van het vlak dat matcht de stand van de schuif is.
+  (`TestCard`): de nieuwste HDR-foto uit de Camera-map bovenaan, eronder witte vlakken van HDR en 0% tot -50% met hun
+  getal, met de gain map, instellingen en Exif van die foto en de standaard HDR-sterkte. Het getal van het vlak dat
+  matcht is dan de stand van de schuif. Een kaart zonder foto en Exif kwam op Instagram niet als HDR door, een foto
+  met -20% wel (Mark, 2026-12-21), dus Instagram kan een gain map onder 0 stops aan.
 - Robolectric houdt gain maps wel in het geheugen met `@Config(sdk = [34])`; alleen `Gainmap(Gainmap, Bitmap)` (vanaf 35
   in `copyMetadata`) faalt daar. `BorderRenderer.render` en `Resample.to` zijn dus met gain map te unit-testen; comprimeren
   en decoderen nog steeds alleen op de emulator.

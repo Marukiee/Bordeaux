@@ -177,7 +177,7 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         var glow by remember(settings.look.glow) { mutableFloatStateOf(settings.look.glow) }
         var cardBusy by remember { mutableStateOf(false) }
         var cardSaved by remember { mutableStateOf(false) }
-        var cardFailed by remember { mutableStateOf(false) }
+        var cardError by remember { mutableStateOf<Int?>(null) }
         SettingsGroup {
             SwitchRow(
                 0, 4, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
@@ -192,7 +192,7 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                 DefaultSlider(glow, { glow = it }, { scope.launch { prefs.setGlow(glow) } },
                     stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr, GLOW_FROM)
             }
-            // Made with the default HDR strength, so a patch's number is what the slider above should say.
+            // Made from the newest camera photo with the default HDR strength, so a patch's number is what the slider above should say.
             ActionRow(
                 3, 4, BordeauxIcons.Image, stringResource(R.string.testcard_title),
                 stringResource(if (cardSaved) R.string.testcard_saved else R.string.testcard_sub),
@@ -200,19 +200,23 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                     if (!cardBusy) {
                         cardBusy = true
                         scope.launch {
-                            val made = runCatching { withContext(Dispatchers.Default) { TestCard.save(context, settings.hdrStrength) } }
+                            val made = runCatching { withContext(Dispatchers.IO) { TestCard.save(context, settings.hdrStrength) } }
                             cardBusy = false
-                            made.onSuccess { cardSaved = true; share(context, listOf(it)) }.onFailure { cardFailed = true }
+                            made.onSuccess { cardSaved = true; share(context, listOf(it)) }.onFailure {
+                                cardError = if (it is TestCard.NoHdrPhoto) R.string.testcard_no_photo else R.string.testcard_failed
+                            }
                         }
                     }
                 },
             )
         }
-        if (cardFailed) BordeauxDialog(
-            title = stringResource(R.string.testcard_failed), onDismiss = { cardFailed = false },
-            icon = BordeauxIcons.Error, iconTint = MaterialTheme.colorScheme.error,
-            actions = { PrimaryPillButton(label = stringResource(R.string.generic_ok), onClick = { cardFailed = false }) },
-        )
+        cardError?.let { error ->
+            BordeauxDialog(
+                title = stringResource(error), onDismiss = { cardError = null },
+                icon = BordeauxIcons.Error, iconTint = MaterialTheme.colorScheme.error,
+                actions = { PrimaryPillButton(label = stringResource(R.string.generic_ok), onClick = { cardError = null }) },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         val rows = if (locationMissing) 3 else 2
         SettingsGroup {

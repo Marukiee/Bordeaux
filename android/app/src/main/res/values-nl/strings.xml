@@ -171,7 +171,8 @@
     <string name="export_hdr_ok_glow">Gain map behouden, de rand zo fel als je koos. Blijft HDR op Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Bewaard zonder HDR: de HDR-sterkte staat op 0%.</string>
     <string name="testcard_title" formatted="false">Testkaart voor Instagram</string>
-    <string name="testcard_sub" formatted="false">Witte vlakken van 0% tot -50% felheid, gemaakt zoals een export met je standaard HDR-sterkte. Post hem en kijk welk vlak even wit is als de rand van een SDR-post.</string>
+    <string name="testcard_sub" formatted="false">Je nieuwste camerafoto met witte vlakken van 0% tot -50% felheid, gemaakt zoals een export met je standaard HDR-sterkte. Post hem en kijk welk vlak even wit is als de rand van een SDR-post.</string>
     <string name="testcard_saved" formatted="false">Opgeslagen in Pictures/Bordeaux. Post hem en kijk welk vlak even wit is als de rand van een SDR-post.</string>
     <string name="testcard_failed" formatted="false">De testkaart lukte niet</string>
+    <string name="testcard_no_photo">Geen HDR-foto in de Camera-map om de kaart van te maken</string>
 </resources>

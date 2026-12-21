@@ -4,121 +4,169 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorSpace
-import android.graphics.Gainmap
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.net.Uri
 import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.photo.Gallery
+import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
-import kotlin.math.pow
+import kotlin.math.ceil
+import kotlin.math.max
 
 /**
- * A card to post on Instagram, to find the border brightness whose white matches that of an SDR post there: white
- * patches from 0% down to [BorderLook.MIN_GLOW], each with its number, and one at the full boost so it is HDR the way a
- * photo with highlights is. The gain map is the Oppo's (0 to 2.3 stops, gamma 1, no offsets, three channels at half
- * size), lowered as an export lowers it, with the HDR strength worked in, so a patch's number is the slider's value.
+ * A card to post on Instagram, to find the border brightness whose white matches that of an SDR post there: a real
+ * HDR photo across the top and under it white patches from 0% down to [BorderLook.MIN_GLOW], each with its number,
+ * and one at the full boost. A card drawn from nothing did not show as HDR on Instagram, a photo with a dimmed border
+ * did (Mark, 2026-12-21), so the card is made from the newest HDR photo in the Camera folder: its gain map, its
+ * settings and its Exif, with the floor lowered as an export lowers it and the HDR strength worked in. A patch's number
+ * is then the slider's value.
  */
 object TestCard {
     const val WIDTH = 1080
     const val HEIGHT = 1350
 
-    /** The Oppo's top boost (Keeper, fase0/RAPPORT.md: 2.30 stops). */
-    val OPPO_MAX = 2f.pow(2.3f)
-
     /** A patch: where it is on the card, and its glow; null is the full boost. */
     data class Patch(val left: Int, val top: Int, val right: Int, val bottom: Int, val glow: Float?)
 
-    private const val COLUMNS = 3
-    private const val ROWS = 4
+    /** No photo in the Camera folder has a gain map. */
+    class NoHdrPhoto : Exception("no HDR photo in the Camera folder")
+
     // Away from the edges: Instagram's grid shows a 4:5 post as 3:4 and cuts 34 px off each side.
     private const val MARGIN = 60
     private const val GAP = 24
+    private const val PHOTO_HEIGHT = 420
+    private const val COLUMNS = 4
+    private const val ROWS = 3
     private const val BACKGROUND = 0xFF6E6E6E.toInt()
     private const val INK = 0xFF4A4A4A.toInt()
+    /** The newest photos looked at for a gain map; a camera that shoots HDR has one in nearly every photo. */
+    private const val LOOK_AT = 30
 
-    /** The full boost first, then 0% to -50% in steps of 5. Even pixels, so the half size gain map lines up. */
+    /** Where the photo goes: across the top. */
+    val photoArea = PixelRect(MARGIN, MARGIN, WIDTH - MARGIN, MARGIN + PHOTO_HEIGHT)
+
+    /** The full boost first, then 0% to -50% in steps of 5, in rows under the photo. Even pixels, as the gain map is often half size. */
     fun patches(): List<Patch> {
         val glows = listOf<Float?>(null) + (0 downTo (BorderLook.MIN_GLOW * 100).toInt() step 5).map { it / 100f }
+        val top = photoArea.bottom + GAP
         val width = (WIDTH - 2 * MARGIN - (COLUMNS - 1) * GAP) / COLUMNS / 2 * 2
-        val height = (HEIGHT - 2 * MARGIN - (ROWS - 1) * GAP) / ROWS / 2 * 2
+        val height = (HEIGHT - MARGIN - top - (ROWS - 1) * GAP) / ROWS / 2 * 2
         return glows.mapIndexed { i, glow ->
             val x = MARGIN + (i % COLUMNS) * (width + GAP)
-            val y = MARGIN + (i / COLUMNS) * (height + GAP)
+            val y = top + (i / COLUMNS) * (height + GAP)
             Patch(x, y, x + width, y + height, glow)
         }
     }
 
-    /** The card as an Ultra HDR JPEG, read back to make sure the gain map is in it. */
-    fun encode(context: Context, strength: Float): ByteArray {
-        val card = render(context, strength)
-        val bytes = ByteArrayOutputStream().use {
+    /** A photo of [width] x [height] filling [photoArea], cut to it. */
+    fun placement(width: Int, height: Int): Placement {
+        val scale = max(photoArea.width.toDouble() / width, photoArea.height.toDouble() / height)
+        val w = max(photoArea.width, ceil(width * scale).toInt())
+        val h = max(photoArea.height, ceil(height * scale).toInt())
+        val x = photoArea.left + (photoArea.width - w) / 2
+        val y = photoArea.top + (photoArea.height - h) / 2
+        return Placement(WIDTH, HEIGHT, x, y, w, h, window = photoArea)
+    }
+
+    /** Makes the card from the newest HDR photo in the Camera folder and saves it to Pictures/Bordeaux. Blocks. */
+    fun save(context: Context, strength: Float): Uri {
+        for (candidate in Gallery.query(context.contentResolver, GalleryFilter.Camera).take(LOOK_AT)) {
+            if (candidate.width <= 0 || candidate.height <= 0) continue
+            val p = placement(candidate.width, candidate.height)
+            val photo = runCatching { Exporter.decode(context, candidate.uri, p.photoWidth, p.photoHeight) }.getOrNull() ?: continue
+            if (!photo.hasGainmap()) {
+                photo.recycle()
+                continue
+            }
+            val exif = ExifCopy.segment(context, candidate.uri, WIDTH, HEIGHT, keepLocation = false)
+            val bytes = try {
+                encode(context, photo, p, strength, exif)
+            } finally {
+                photo.recycle()
+            }
+            return Exporter.save(context, bytes, "Bordeaux_testkaart.jpg")
+        }
+        throw NoHdrPhoto()
+    }
+
+    /** The card as an Ultra HDR JPEG with [exif], read back to make sure the gain map is in it (without the Exif if that lost it). */
+    fun encode(context: Context, photo: Bitmap, placement: Placement, strength: Float, exif: ByteArray?): ByteArray {
+        val card = render(context, photo, placement, strength)
+        val plain = ByteArrayOutputStream().use {
             check(card.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "JPEG encoder failed" }
             it.toByteArray()
         }
         card.recycle()
-        val back = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-        val hdr = back.hasGainmap()
-        back.recycle()
-        check(hdr) { "the test card lost its gain map" }
-        return bytes
+        val withExif = exif?.let { JpegEdit.putExif(plain, it) }
+        if (withExif != null && hdr(withExif)) return withExif
+        check(hdr(plain)) { "the test card lost its gain map" }
+        return plain
     }
 
-    fun save(context: Context, strength: Float): Uri = Exporter.save(context, encode(context, strength), "Bordeaux_testkaart.jpg")
+    private fun hdr(jpeg: ByteArray): Boolean = runCatching {
+        val back = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(jpeg))) { d, _, _ ->
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        back.hasGainmap().also { back.recycle() }
+    }.getOrDefault(false)
 
-    fun render(context: Context, strength: Float): Bitmap {
+    /** [photo] must have [placement]'s photo size and a gain map. */
+    fun render(context: Context, photo: Bitmap, placement: Placement, strength: Float): Bitmap {
+        val source = requireNotNull(photo.gainmap) { "the photo has no gain map" }
+        // The photo with its own map, on a floor as low as the lowest patch, everything else filled in below.
+        val card = BorderRenderer.render(photo, placement, BorderLook(color = BACKGROUND, glow = BorderLook.MIN_GLOW), strength)
+        val gainmap = requireNotNull(card.gainmap) { "the card lost its gain map" }
         val patches = patches()
-        val base = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888, false, ColorSpace.get(ColorSpace.Named.DISPLAY_P3))
-        base.eraseColor(BACKGROUND)
-        val canvas = Canvas(base)
+
+        val min = source.ratioMin
+        val maxes = source.ratioMax
+        val gamma = source.gamma
+        fun bytes(glow: Float?): IntArray = IntArray(3) { c ->
+            if (glow == null) 255
+            else GainmapMath.glowByte(GainmapMath.ratioMinFor(min[c], maxes[c], BorderLook.MIN_GLOW), maxes[c], gamma[c], glow)
+        }
+        val background = bytes(0f)
+        val patchBytes = patches.map { bytes(it.glow) }
+
+        val contents = gainmap.gainmapContents
+        val single = contents.config == Bitmap.Config.ALPHA_8
+        val bpp = if (single) 1 else 4
+        val raw = ByteArray(contents.rowBytes * contents.height).also { contents.copyPixelsToBuffer(ByteBuffer.wrap(it)) }
+        val sx = contents.width.toDouble() / WIDTH
+        val sy = contents.height.toDouble() / HEIGHT
+        val window = placement.window
+        for (y in 0 until contents.height) {
+            val cy = ((y + 0.5) / sy).toInt()
+            for (x in 0 until contents.width) {
+                val cx = ((x + 0.5) / sx).toInt()
+                if (cx in window.left until window.right && cy in window.top until window.bottom) continue
+                val i = patches.indexOfFirst { cx in it.left until it.right && cy in it.top until it.bottom }
+                val value = if (i >= 0) patchBytes[i] else background
+                val at = y * contents.rowBytes + x * bpp
+                if (single) raw[at] = value[0].toByte()
+                else { raw[at] = value[0].toByte(); raw[at + 1] = value[1].toByte(); raw[at + 2] = value[2].toByte() }
+            }
+        }
+        contents.copyPixelsFromBuffer(ByteBuffer.wrap(raw))
+        gainmap.gainmapContents = contents
+        card.gainmap = gainmap
+
+        val canvas = Canvas(card)
         val white = Paint().apply { color = Color.WHITE }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = INK
-            textSize = 64f
+            textSize = 56f
             runCatching { typeface = context.resources.getFont(R.font.gflex_variable) }
             fontVariationSettings = "'ROND' 100, 'wght' 600"
         }
         for (p in patches) {
             canvas.drawRect(p.left.toFloat(), p.top.toFloat(), p.right.toFloat(), p.bottom.toFloat(), white)
             // The number low in the patch, so most of it is plain white to compare.
-            canvas.drawText(label(p.glow), p.left + 28f, p.bottom - 32f, text)
+            canvas.drawText(label(p.glow), p.left + 24f, p.bottom - 28f, text)
         }
-
-        val floor = GainmapMath.ratioMinFor(1f, OPPO_MAX, BorderLook.MIN_GLOW)
-        val neutral = GainmapMath.neutralByte(floor, OPPO_MAX, 1f)
-        val w = WIDTH / 2
-        val h = HEIGHT / 2
-        val contents = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        // Bytes, not drawn colours: drawing would convert them (see BorderRenderer).
-        val bytes = ByteArray(contents.rowBytes * h)
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * contents.rowBytes + x * 4
-            bytes[i] = neutral.toByte(); bytes[i + 1] = neutral.toByte(); bytes[i + 2] = neutral.toByte(); bytes[i + 3] = 0xFF.toByte()
-        }
-        for (p in patches) {
-            val value = (p.glow?.let { GainmapMath.glowByte(floor, OPPO_MAX, 1f, it) } ?: 255).toByte()
-            for (y in p.top / 2 until p.bottom / 2) for (x in p.left / 2 until p.right / 2) {
-                val i = y * contents.rowBytes + x * 4
-                bytes[i] = value; bytes[i + 1] = value; bytes[i + 2] = value
-            }
-        }
-        contents.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
-        base.gainmap = BorderRenderer.withStrength(
-            Gainmap(contents).apply {
-                setRatioMin(floor, floor, floor)
-                setRatioMax(OPPO_MAX, OPPO_MAX, OPPO_MAX)
-                setGamma(1f, 1f, 1f)
-                setEpsilonSdr(0f, 0f, 0f)
-                setEpsilonHdr(0f, 0f, 0f)
-                displayRatioForFullHdr = OPPO_MAX
-                minDisplayRatioForHdrTransition = 1f
-            },
-            strength,
-        )
-        return base
+        return card
     }
 
     fun label(glow: Float?): String = if (glow == null) "HDR" else "${Math.round(glow * 100)}%"

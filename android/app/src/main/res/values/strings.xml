@@ -170,12 +170,12 @@
     <string name="hdr_title">HDR of this photo</string>
     <string name="hdr_strength">HDR strength</string>
     <string name="border_glow">Border brightness</string>
-    <string name="border_glow_low">White</string>
+    <string name="border_glow_low">Dimmed</string>
     <string name="border_glow_high">As bright as the photo</string>
     <string name="hdr_default">Default %1$s</string>
     <string name="hdr_note">For this photo only; the defaults for every photo are in Settings, Export. On a screen without HDR the border stays plain white.</string>
     <string name="settings_hdr_strength_sub" formatted="false">The default for every photo: how much of its HDR stays. 0% saves plain SDR.</string>
-    <string name="settings_glow_sub" formatted="false">The default for every photo: how bright the border is on an HDR screen. 0% is plain white, 100% as bright as the brightest part of the photo.</string>
+    <string name="settings_glow_sub" formatted="false">The default for every photo: how bright the border is on an HDR screen. 0% is plain white, 100% as bright as the brightest part of the photo. Below 0% darker than white: Instagram shows the white of an HDR post brighter than that of other posts.</string>
     <string name="export_hdr_ok_glow">Gain map kept, the border as bright as you chose. Stays HDR on Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Saved without HDR: the HDR strength is 0%.</string>
 </resources>

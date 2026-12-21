@@ -162,12 +162,12 @@
     <string name="hdr_title">HDR van deze foto</string>
     <string name="hdr_strength">HDR-sterkte</string>
     <string name="border_glow">Felheid van de rand</string>
-    <string name="border_glow_low">Wit</string>
+    <string name="border_glow_low">Gedimd</string>
     <string name="border_glow_high">Zo fel als de foto</string>
     <string name="hdr_default">Standaard %1$s</string>
     <string name="hdr_note">Alleen voor deze foto; de standaard voor elke foto staat in Instellingen, Export. Op een scherm zonder HDR blijft de rand gewoon wit.</string>
     <string name="settings_hdr_strength_sub" formatted="false">De standaard voor elke foto: hoeveel van de HDR blijft. Bij 0% wordt het gewone SDR.</string>
-    <string name="settings_glow_sub" formatted="false">De standaard voor elke foto: hoe fel de rand is op een HDR-scherm. 0% is gewoon wit, 100% zo fel als het felste deel van de foto.</string>
+    <string name="settings_glow_sub" formatted="false">De standaard voor elke foto: hoe fel de rand is op een HDR-scherm. 0% is gewoon wit, 100% zo fel als het felste deel van de foto. Onder 0% donkerder dan wit: Instagram toont het wit van een HDR-post feller dan dat van andere posts.</string>
     <string name="export_hdr_ok_glow">Gain map behouden, de rand zo fel als je koos. Blijft HDR op Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Bewaard zonder HDR: de HDR-sterkte staat op 0%.</string>
 </resources>

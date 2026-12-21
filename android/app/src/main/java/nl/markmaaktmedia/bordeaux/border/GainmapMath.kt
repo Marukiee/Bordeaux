@@ -6,6 +6,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -52,23 +53,55 @@ object GainmapMath {
     }
 
     /**
-     * The byte for a border that glows [glow] (0 to 1) of the way from no boost to the map's full boost, measured in
+     * The byte for a border that glows [glow] (-1 to 1) of the way from no boost to the map's full boost, measured in
      * stops: 0 is [neutralByte], 1 is 255, a half is half as many stops as the brightest part of the photo can get.
-     * Scaling the ratios for the HDR strength ([scaled]) leaves this byte as it is: the glow scales with the photo.
+     * Below 0 the border is that many stops darker than plain white, as far as [ratioMin] reaches ([ratioMinFor] says how
+     * far it has to). Scaling the ratios for the HDR strength ([scaled]) leaves this byte as it is: the glow scales with
+     * the photo.
      */
     fun glowByte(ratioMin: Float, ratioMax: Float, gamma: Float, glow: Float): Int {
-        if (glow <= 0f) return neutralByte(ratioMin, ratioMax, gamma)
+        if (glow == 0f || glow.isNaN()) return neutralByte(ratioMin, ratioMax, gamma)
         if (glow >= 1f) return 255
         val lo = ln(ratioMin.toDouble())
         val hi = ln(ratioMax.toDouble())
         if (!(hi > lo) || !(gamma > 0f)) return neutralByte(ratioMin, ratioMax, gamma)
-        val wanted = glow * max(hi, 0.0)
+        val wanted = glow.coerceAtLeast(-1f) * max(hi, 0.0)
         return (0..255).minBy { abs(ln(boost(it / 255f, ratioMin, ratioMax, gamma).toDouble()) - wanted) }
     }
 
-    /** The border byte for each of r, g and b. */
+    /**
+     * The ratioMin a border [glow] below 0 needs. Instagram shows the white of an HDR post brighter than that of an SDR
+     * post (Mark, 2026-12-21; not with 2% HDR, and the same at any screen brightness), so the border can go under plain
+     * white. A phone's map starts at no boost (the Oppo's: 0 to 2.3 stops) and cannot go lower: its floor moves down to
+     * where the border has to be, and the photo's values move with it ([remap]). At 0 and above the map's own.
+     */
+    fun ratioMinFor(ratioMin: Float, ratioMax: Float, glow: Float): Float {
+        if (!(glow < 0f) || !(ratioMax > 1f) || !(ratioMin > 0f)) return ratioMin
+        val wanted = exp(glow.coerceAtLeast(-1f) * ln(ratioMax.toDouble()))
+        return min(ratioMin.toDouble(), wanted).toFloat()
+    }
+
+    /**
+     * For every byte of a map read with [ratioMin], the byte that gives the same boost read with the lower [newMin], so
+     * the photo looks as before. A step gets a little coarser (half the stops more range on the Oppo's 2.3 is 0.013
+     * instead of 0.009 stops a step), far below what shows. Nothing changes when [newMin] is not lower.
+     */
+    fun remap(ratioMin: Float, ratioMax: Float, gamma: Float, newMin: Float): IntArray {
+        val lo = ln(ratioMin.toDouble())
+        val hi = ln(ratioMax.toDouble())
+        val to = ln(newMin.toDouble())
+        if (!(newMin < ratioMin) || !(newMin > 0f) || !(hi > lo) || !(gamma > 0f)) return IntArray(256) { it }
+        return IntArray(256) { b ->
+            val l = lo + (hi - lo) * (b / 255.0).pow(gamma.toDouble())
+            val v = ((l - to) / (hi - to)).coerceIn(0.0, 1.0).pow(1.0 / gamma) * 255
+            (floor(v).toInt()..ceil(v).toInt()).filter { it in 0..255 }
+                .minBy { abs(ln(boost(it / 255f, newMin, ratioMax, gamma).toDouble()) - l) }
+        }
+    }
+
+    /** The border byte for each of r, g and b, read with the ratioMin it needs ([ratioMinFor]). */
     fun fill(ratioMin: FloatArray, ratioMax: FloatArray, gamma: FloatArray, glow: Float): IntArray =
-        IntArray(3) { c -> glowByte(ratioMin[c], ratioMax[c], gamma[c], glow) }
+        IntArray(3) { c -> glowByte(ratioMinFor(ratioMin[c], ratioMax[c], glow), ratioMax[c], gamma[c], glow) }
 
     /**
      * A ratio with the HDR strength [strength] (0 to 1) worked in: every gain, in stops, times the strength, as Keeper

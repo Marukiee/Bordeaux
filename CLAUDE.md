@@ -83,6 +83,12 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   (`GainmapMath.glowByte`; 0 is de neutrale byte, 100% is 255). Reden: naast HDR-hoge lichten oogt SDR-wit grijs.
   `ExportCheck` vergelijkt de rand met de gekozen byte. Het voorbeeld tekent de rand als klein wit vlak met diezelfde
   gain map (`HdrPreview.border`). Schuiven in stappen van 2% (Mark wilde fijner dan 5%).
+- **Onder 0%** (tot `BorderLook.MIN_GLOW`, -50%) is de rand in HDR donkerder dan wit: `-glow` keer de stops van
+  `ratioMax` eronder. Reden: Instagram toont het wit van een HDR-post feller dan dat van een SDR-post (Mark, 2026-12-21,
+  bij Felheid 0%; niet bij 2% HDR-sterkte, en gelijk bij elke helderheid van het scherm, dus een vaste verhouding).
+  Het bestand is volgens de standaard goed: de rand staat op boost 1,0. Een Oppo-map begint op 0 stops en kan niet lager,
+  dus `GainmapMath.ratioMinFor` verlaagt de ratioMin van de uitvoer en `remap` schuift de bytes van de foto mee, zodat
+  de foto dezelfde boost houdt. Met de HDR-sterkte schaalt het dimmen mee, net als de felheid.
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
 - Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). MediaStore en de Photo Picker
@@ -174,6 +180,9 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   komt van Keeper-branch `claude/markupdate-controles` (som ook bij hergebruik, status van de `.sha256`, te vaak
   gevraagd), en Bordeaux vraagt toestemming voor meldingen zodra een update begint (`AppRoot`): de updater meldt het
   als Android de installatie wil bevestigen terwijl Bordeaux niet voorin staat.
+- 2026-12-21 (avond): de rand van een Bordeaux-post gloeide op Instagram feller dan de SDR-posts. Uitgezocht: de rand
+  staat op boost 1,0, Instagram laat HDR-wit feller zien. Felheid kan nu onder 0% (zie HDR-pijplijn). De stand die op
+  Instagram gelijk is aan SDR-wit moet Mark nog vinden.
 - Robolectric houdt gain maps wel in het geheugen met `@Config(sdk = [34])`; alleen `Gainmap(Gainmap, Bitmap)` (vanaf 35
   in `copyMetadata`) faalt daar. `BorderRenderer.render` en `Resample.to` zijn dus met gain map te unit-testen; comprimeren
   en decoderen nog steeds alleen op de emulator.

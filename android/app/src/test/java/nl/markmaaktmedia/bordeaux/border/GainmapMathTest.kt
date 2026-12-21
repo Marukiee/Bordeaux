@@ -104,4 +104,61 @@ class GainmapMathTest {
         assertEquals(0.02f, GainmapMath.scaledEpsilonHdr(0.01f, 0.03f, 0.5f), 1e-6f)
         assertEquals(1f / 64, GainmapMath.scaledEpsilonHdr(1f / 64, 1f / 64, 0.3f), 1e-6f)
     }
+
+    // ------------------------------------------------------------ a border under plain white (for Instagram)
+
+    @Test fun aDimmedBorderLowersAMapThatStartsAtNoBoost() {
+        // As the Oppo writes it: 0 to 2.3 stops. 30% under white is 0.3 times those stops under, at byte 0.
+        val max = 4.9f
+        val floor = GainmapMath.ratioMinFor(1f, max, -0.3f)
+        assertEquals(Math.pow(max.toDouble(), -0.3).toFloat(), floor, 1e-5f)
+        val fill = GainmapMath.fill(floatArrayOf(1f, 1f, 1f), floatArrayOf(max, max, max), floatArrayOf(1f, 1f, 1f), -0.3f)
+        assertEquals(listOf(0, 0, 0), fill.toList())
+        assertEquals(floor, GainmapMath.boost(0f, floor, max, 1f), 1e-5f)
+    }
+
+    @Test fun aMapThatReachesLowEnoughKeepsItsFloor() {
+        assertEquals(0.5f, GainmapMath.ratioMinFor(0.5f, 8f, -0.2f), 0f)
+        val b = GainmapMath.glowByte(0.5f, 8f, 1f, -0.2f)
+        assertEquals(Math.pow(8.0, -0.2).toFloat(), GainmapMath.boost(b / 255f, 0.5f, 8f, 1f), 0.01f)
+    }
+
+    @Test fun withoutDimmingTheFloorStays() {
+        for (glow in listOf(0f, 0.4f, 1f, Float.NaN)) assertEquals(1f, GainmapMath.ratioMinFor(1f, 4.9f, glow), 0f)
+        // A map without HDR has no stops to dim by.
+        assertEquals(1f, GainmapMath.ratioMinFor(1f, 1f, -0.5f), 0f)
+        assertEquals((0..255).toList(), GainmapMath.remap(1f, 4.9f, 1f, 1f).toList())
+        assertEquals((0..255).toList(), GainmapMath.remap(1f, 4.9f, 1f, Float.NaN).toList())
+    }
+
+    @Test fun remapKeepsEveryBoostOfThePhoto() {
+        for (gamma in listOf(1f, 0.8f, 1.5f)) {
+            val newMin = GainmapMath.ratioMinFor(1f, 4.9f, -0.5f)
+            val lut = GainmapMath.remap(1f, 4.9f, gamma, newMin)
+            for (b in 0..255) {
+                val before = Math.log(GainmapMath.boost(b / 255f, 1f, 4.9f, gamma).toDouble())
+                val after = Math.log(GainmapMath.boost(lut[b] / 255f, newMin, 4.9f, gamma).toDouble())
+                // Within half a step of the wider map: about 0.007 at the steepest.
+                assertEquals("gamma $gamma, byte $b to ${lut[b]}", before, after, 0.01)
+            }
+        }
+    }
+
+    @Test fun moreGlowNeverGivesLessFromBelowWhite() {
+        val boosts = (-25..50).map {
+            val glow = it / 50f
+            val floor = GainmapMath.ratioMinFor(1f, 4.9f, glow)
+            GainmapMath.boost(GainmapMath.glowByte(floor, 4.9f, 1f, glow) / 255f, floor, 4.9f, 1f)
+        }
+        boosts.zipWithNext().forEach { (a, b) -> assertTrue("$a then $b", b >= a - 1e-6f) }
+        assertEquals("0 is plain white", 1f, boosts[25], 1e-3f)
+        assertEquals("the lowest is half the stops under", Math.pow(4.9, -0.5).toFloat(), boosts.first(), 1e-3f)
+    }
+
+    @Test fun theStrengthScalesADimmedBorderToo() {
+        val floor = GainmapMath.ratioMinFor(1f, 4.9f, -0.4f)
+        // Byte 0 on the scaled ratios: half the strength, half the stops under white.
+        val half = GainmapMath.scaled(floor, 0.5f)
+        assertEquals(Math.pow(4.9, -0.2).toFloat(), GainmapMath.boost(0f, half, GainmapMath.scaled(4.9f, 0.5f), 1f), 1e-4f)
+    }
 }

@@ -144,6 +144,32 @@ class BorderExportTest {
         assertEquals(expected.toDouble(), gainAt(back, out.placement.width / 2, out.placement.photoY / 2).toDouble(), 3.0)
     }
 
+    @Test fun aDimmedBorderGoesUnderAMapThatStartsAtNoBoost() {
+        // As the Oppo writes it, 0 to 2.3 stops: the file gets a lower floor, the border sits on it, the photo keeps its boost.
+        val src = UltraHdrFixtures.writeUltraHdr(
+            File(context.cacheDir, "dim.jpg"), 2000, 1500,
+            gainmap = UltraHdrFixtures.gainmap(2000, 1500, ratioMin = 1f, ratioMax = 4.9f, background = 140),
+        )
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, look = BorderLook(glow = -0.3f)))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.verification.hdrOk)
+        assertTrue(out.verification.borderChecked)
+        val back = decode(out.bytes)
+        val g = back.gainmap!!
+        val floor = Math.pow(4.9, -0.3).toFloat()
+        assertEquals(floor, g.ratioMin[0], 0.01f)
+        assertEquals(4.9f, g.ratioMax[0], 0.05f)
+        val p = out.placement
+        assertEquals("border at the floor", 0.0, gainAt(back, p.width / 2, p.photoY / 2).toDouble(), 3.0)
+        val photo = gainAt(back, p.photoX + p.photoWidth / 10, p.photoY + p.photoHeight / 10)
+        assertEquals(
+            "the photo's boost",
+            GainmapMath.boost(140 / 255f, 1f, 4.9f, 1f),
+            GainmapMath.boost(photo / 255f, g.ratioMin[0], g.ratioMax[0], g.gamma[0]),
+            0.05f,
+        )
+    }
+
     @Test fun halfTheStrengthHalvesTheStops() {
         val src = hdrSource("strength.jpg")
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, hdrStrength = 0.5f))

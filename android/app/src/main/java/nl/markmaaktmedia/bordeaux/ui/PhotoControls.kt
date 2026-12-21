@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import nl.markmaaktmedia.bordeaux.R
+import nl.markmaaktmedia.bordeaux.border.BorderLook
 import nl.markmaaktmedia.bordeaux.border.BorderLayout
 import nl.markmaaktmedia.bordeaux.border.CarouselLayout
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
@@ -246,7 +247,7 @@ internal fun HdrControls(settings: ExportSettings, defaults: ExportSettings, act
             ) {
                 PercentSlider(
                     settings.look.glow, actions.setGlow, stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high),
-                    enabled = settings.hdrStrength > 0f,
+                    enabled = settings.hdrStrength > 0f, from = GLOW_FROM,
                 )
             }
         }
@@ -276,8 +277,8 @@ private fun DefaultChip(visible: Boolean, value: String, onReset: () -> Unit) {
 }
 
 /**
- * 0 to 100% in steps of 2 (Mark wanted finer than Keeper's 5), with a light tick at each step and a firmer one at the
- * ends. [onChange] comes at every step; [onFinished] when let go.
+ * [from] (a percent, 0 or below) to 100% in steps of 2 (Mark wanted finer than Keeper's 5), with a light tick at each
+ * step and a firmer one at the ends and at 0. [onChange] comes at every step; [onFinished] when let go.
  */
 @Composable
 internal fun PercentSlider(
@@ -287,11 +288,13 @@ internal fun PercentSlider(
     end: String,
     onFinished: () -> Unit = {},
     enabled: Boolean = true,
+    from: Int = 0,
 ) {
     val haptics = LocalHapticFeedback.current
     val format = rememberPercentFormat()
+    val first = from / PERCENT_STEP
     val last = 100 / PERCENT_STEP
-    val at = (value * 100 / PERCENT_STEP).roundToInt().coerceIn(0, last)
+    val at = (value * 100 / PERCENT_STEP).roundToInt().coerceIn(first, last)
     Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(start, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -301,18 +304,21 @@ internal fun PercentSlider(
         Slider(
             value = at.toFloat(),
             onValueChange = {
-                val step = it.roundToInt().coerceIn(0, last)
+                val step = it.roundToInt().coerceIn(first, last)
                 if (step != at) {
-                    haptics.performHapticFeedback(if (step == 0 || step == last) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick)
+                    haptics.performHapticFeedback(if (step == first || step == 0 || step == last) HapticFeedbackType.SegmentTick else HapticFeedbackType.SegmentFrequentTick)
                     onChange(step * PERCENT_STEP / 100f)
                 }
             },
             onValueChangeFinished = onFinished,
-            valueRange = 0f..last.toFloat(),
-            steps = last - 1,
+            valueRange = first.toFloat()..last.toFloat(),
+            steps = last - first - 1,
             enabled = enabled,
         )
     }
 }
 
 private const val PERCENT_STEP = 2
+
+/** Where the border's brightness slider starts: [BorderLook.MIN_GLOW] as a percent. */
+internal val GLOW_FROM = (BorderLook.MIN_GLOW * 100).roundToInt()

@@ -15,23 +15,23 @@ object HdrPreview {
         val source = base.gainmap?.takeIf { base.hasGainmap() }
         val out = base.copy(base.config ?: Bitmap.Config.ARGB_8888, false) ?: return base
         out.gainmap = if (source == null || strength <= 0f) null
-            else BorderRenderer.withStrength(BorderRenderer.copyMetadata(source, source.gainmapContents), source, strength)
+            else BorderRenderer.withStrength(BorderRenderer.copyMetadata(source, source.gainmapContents), strength)
         return out
     }
 
     /**
      * A small patch of the border colour carrying the border's gain, to stretch over the whole frame under the photo.
-     * Null when the border has no glow: then the plain colour is already what an HDR screen shows.
+     * Null when the border has no glow either way: then the plain colour is already what an HDR screen shows.
      */
     fun border(colour: Int, source: Gainmap, glow: Float, strength: Float): Bitmap? {
-        if (glow <= 0f || strength <= 0f) return null
+        if (glow == 0f || glow.isNaN() || strength <= 0f) return null
         val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, glow)
         val base = Bitmap.createBitmap(PATCH, PATCH, Bitmap.Config.ARGB_8888)
         base.eraseColor(colour)
         // Stored as bytes, not as a colour: the patch is sRGB, so eraseColor writes these numbers as they are.
         val contents = Bitmap.createBitmap(PATCH, PATCH, Bitmap.Config.ARGB_8888)
         contents.eraseColor(Color.argb(255, fill[0], fill[1], fill[2]))
-        base.gainmap = BorderRenderer.withStrength(BorderRenderer.copyMetadata(source, contents), source, strength)
+        base.gainmap = BorderRenderer.withStrength(BorderRenderer.withFloor(BorderRenderer.copyMetadata(source, contents), glow), strength)
         return base
     }
 

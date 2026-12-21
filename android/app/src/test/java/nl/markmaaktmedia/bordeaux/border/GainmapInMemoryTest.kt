@@ -189,6 +189,40 @@ class GainmapInMemoryTest {
         assertEquals(8f, photo.gainmap!!.ratioMax[0], 1e-5f)
     }
 
+    @Test fun aDimmedBorderMovesTheFloorAndKeepsThePhotosBoost() {
+        // A map from 0 to 2.3 stops, as the Oppo writes it, cannot go under white: the floor moves and the photo with it.
+        val photo = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        val map = Bitmap.createBitmap(100, 75, Bitmap.Config.ALPHA_8).apply { eraseColor(Color.argb(140, 0, 0, 0)) }
+        if (!gainmapOrNull(photo, map, min = 1f, max = 4.9f)) return
+        val p = Placement(480, 380, 40, 40, 400, 300)
+        val g = BorderRenderer.render(photo, p, BorderLook(glow = -0.3f)).gainmap!!
+        val floor = Math.pow(4.9, -0.3).toFloat()
+        assertEquals(floor, g.ratioMin[0], 1e-5f)
+        assertEquals(4.9f, g.ratioMax[0], 1e-5f)
+        val c = g.gainmapContents
+        val r = raw(c)
+        fun at(x: Int, y: Int) = r[y * c.rowBytes + x].toInt() and 0xFF
+        assertEquals("border at the floor", 0, at(2, 2))
+        val inside = at(c.width / 2, c.height / 2)
+        assertEquals(GainmapMath.boost(140 / 255f, 1f, 4.9f, 1f), GainmapMath.boost(inside / 255f, floor, 4.9f, 1f), 0.02f)
+        assertEquals("the source map is left alone", 1f, photo.gainmap!!.ratioMin[0], 0f)
+        // Half the strength: half the stops under white as well.
+        val half = BorderRenderer.render(photo, p, BorderLook(glow = -0.3f), 0.5f).gainmap!!
+        assertEquals(Math.sqrt(floor.toDouble()).toFloat(), half.ratioMin[0], 1e-4f)
+    }
+
+    @Test fun thePreviewDimsTheBorderToo() {
+        val photo = Bitmap.createBitmap(40, 32, Bitmap.Config.ARGB_8888)
+        val map = Bitmap.createBitmap(10, 8, Bitmap.Config.ALPHA_8).apply { eraseColor(Color.argb(140, 0, 0, 0)) }
+        if (!gainmapOrNull(photo, map, min = 1f, max = 4.9f)) return
+        val patch = HdrPreview.border(Color.WHITE, photo.gainmap!!, -0.3f, 1f)
+        assertNotNull(patch)
+        val g = patch!!.gainmap!!
+        assertEquals(Math.pow(4.9, -0.3).toFloat(), g.ratioMin[0], 1e-5f)
+        assertEquals(0, raw(g.gainmapContents)[0].toInt() and 0xFF)
+        assertEquals(null, HdrPreview.border(Color.WHITE, photo.gainmap!!, 0f, 1f))
+    }
+
     @Test fun carouselSeamsTakeEveryGainMapColumnOnce() {
         // Columns numbered in the gain map (R + 256 G); across the slides each must show once, in order.
         val problems = ArrayList<String>()

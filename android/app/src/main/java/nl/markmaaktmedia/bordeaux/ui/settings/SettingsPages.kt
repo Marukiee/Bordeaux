@@ -39,6 +39,7 @@ import nl.markmaaktmedia.bordeaux.border.ExportSettings
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.photo.Gallery
 import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
+import nl.markmaaktmedia.bordeaux.ui.GLOW_FROM
 import nl.markmaaktmedia.bordeaux.ui.PercentSlider
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
@@ -180,7 +181,7 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
             }
             ContentRow(2, 3, BordeauxIcons.Bright, stringResource(R.string.border_glow)) {
                 DefaultSlider(glow, { glow = it }, { scope.launch { prefs.setGlow(glow) } },
-                    stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr)
+                    stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr, GLOW_FROM)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -203,9 +204,9 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
 
 /** A default as a percent slider with a line under it on what it does. */
 @Composable
-private fun DefaultSlider(value: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, start: String, end: String, note: String, enabled: Boolean) {
+private fun DefaultSlider(value: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, start: String, end: String, note: String, enabled: Boolean, from: Int = 0) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        PercentSlider(value, onChange, start, end, onFinished, enabled)
+        PercentSlider(value, onChange, start, end, onFinished, enabled, from)
         Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

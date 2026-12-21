@@ -116,12 +116,12 @@ private fun ResultCard(done: ExportState.Done, modifier: Modifier = Modifier) {
     val noneHdr = checks.none { it.hdrExpected }
     val settings = done.job.settings
     val singles = done.job.sources.any { (done.job.slides[it] ?: 0) < 2 }
-    val glowing = done.job.sources.any { done.job.settingsOf(it).look.glow > 0f }
+    val glowing = done.job.sources.any { done.job.settingsOf(it).look.glow != 0f }
 
     val lines = buildList {
         when {
             problems.isNotEmpty() -> Unit
-            // "Border neutral" only where it is: a glowing border was checked against its own value.
+            // "Border neutral" only where it is: a glowing or dimmed border was checked against its own value.
             allHdr && glowing -> add(if (checks.all { it.borderChecked }) R.string.export_hdr_ok_glow else R.string.export_hdr_ok_short)
             allHdr && files == 1 -> add(if (checks[0].borderChecked) R.string.export_hdr_ok else R.string.export_hdr_ok_short)
             allHdr -> add(if (checks.all { it.borderChecked }) R.string.export_hdr_ok_all else R.string.export_hdr_ok_short)

@@ -161,4 +161,38 @@ class GainmapMathTest {
         val half = GainmapMath.scaled(floor, 0.5f)
         assertEquals(Math.pow(4.9, -0.2).toFloat(), GainmapMath.boost(0f, half, GainmapMath.scaled(4.9f, 0.5f), 1f), 1e-4f)
     }
+
+    @Test fun theGridFloorEndsAStopAndAQuarterUnderWhiteInTheFile() {
+        // Whatever the strength: the file's ratioMin is what Instagram sees.
+        for (strength in listOf(1f, 0.6f, 0.5f, 0.2f)) {
+            val floor = GainmapMath.ratioMinFor(1f, 4.9f, 0f, GainmapMath.gridFloor(strength))
+            val stops = Math.log(GainmapMath.scaled(floor, strength).toDouble()) / Math.log(2.0)
+            assertEquals("at $strength", GainmapMath.GRID_FLOOR_STOPS, stops, 1e-4)
+        }
+        assertEquals(1f, GainmapMath.gridFloor(0f), 0f)
+        // Very little HDR: the map stops widening at 16 stops.
+        assertEquals(Math.pow(2.0, -16.0).toFloat(), GainmapMath.gridFloor(0.02f), 1e-12f)
+    }
+
+    @Test fun theGridFloorLeavesALowerMapAlone() {
+        assertEquals(0.1f, GainmapMath.ratioMinFor(0.1f, 4.9f, 0f, GainmapMath.gridFloor(1f)), 0f)
+        // A map that cannot boost is not one to widen.
+        assertEquals(1f, GainmapMath.ratioMinFor(1f, 1f, 0f, GainmapMath.gridFloor(1f)), 0f)
+    }
+
+    @Test fun dimmingAndTheGridTakeTheLowerFloor() {
+        val grid = GainmapMath.gridFloor(1f)
+        assertEquals(grid, GainmapMath.ratioMinFor(1f, 4.9f, -0.2f, grid), 1e-6f)
+        assertEquals(Math.pow(4.9, -0.8).toFloat(), GainmapMath.ratioMinFor(1f, 4.9f, -0.8f, grid), 1e-6f)
+    }
+
+    @Test fun onTheGridFloorAPlainBorderStaysAtNoBoost() {
+        val grid = GainmapMath.gridFloor(1f)
+        val floor = GainmapMath.ratioMinFor(1f, 4.9f, 0f, grid)
+        val fill = GainmapMath.fill(floatArrayOf(1f, 1f, 1f), floatArrayOf(4.9f, 4.9f, 4.9f), floatArrayOf(1f, 1f, 1f), 0f, grid)
+        // Half a step of a 3.5-stop map at most.
+        val step = Math.log(4.9 / floor) / 255
+        for (b in fill) assertEquals(0.0, Math.log(GainmapMath.boost(b / 255f, floor, 4.9f, 1f).toDouble()), step / 2 + 1e-6)
+        assertTrue("off the bottom", fill[0] > 80)
+    }
 }

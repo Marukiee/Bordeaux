@@ -53,6 +53,7 @@ class PhotoEditsTest {
         assertFalse(e.isSaved(d.copy(format = Format.Square)))
         assertFalse(e.isSaved(d.copy(quality = 98)))
         assertFalse(e.isSaved(d.copy(hdrStrength = 0.5f)))
+        assertFalse(e.isSaved(d.copy(gridSdr = !d.gridSdr)))
         // A default the photo has its own value for changes nothing for it.
         assertTrue(savedWith(PhotoEdit(strength = 0.6f, hdr = true)).isSaved(d.copy(hdrStrength = 0.5f)))
     }
@@ -62,6 +63,7 @@ class PhotoEditsTest {
         val sdr = savedWith(PhotoEdit(hdr = false))
         assertTrue(sdr.isSaved(d.copy(hdrStrength = 0.4f, look = d.look.copy(glow = 1f))))
         assertTrue(sdr.isSaved(d.copy(fit = SlideFit.Fill)))
+        assertTrue(sdr.isSaved(d.copy(gridSdr = !d.gridSdr)))
         // The size of a single photo does not apply to carousel slides.
         val carousel = savedWith(PhotoEdit(slides = 3, hdr = true))
         assertTrue(carousel.isSaved(d.copy(size = ExportSize.Full)))

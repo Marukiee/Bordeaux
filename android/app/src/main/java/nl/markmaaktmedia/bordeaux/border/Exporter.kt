@@ -25,6 +25,12 @@ data class ExportSettings(
     val quality: Int = 95,
     /** On by default. The Photo Picker often hands over the photo without a location anyway. */
     val keepLocation: Boolean = true,
+    /**
+     * The gain map's floor a stop and a bit under white ([GainmapMath.GRID_FLOOR_STOPS]), so Instagram shows the post
+     * as SDR in the profile grid and HDR when opened. On in the app ([nl.markmaaktmedia.bordeaux.data.BordeauxPrefs]);
+     * off here, so a test sees the photo's own floor unless it asks.
+     */
+    val gridSdr: Boolean = false,
     val format: Format = Format.FourFive,
     val fit: SlideFit = SlideFit.Whole,
     val join: SlideJoin = SlideJoin.Seamless,
@@ -70,18 +76,19 @@ object Exporter {
         val photo = decode(context, source, plan.photoWidth, plan.photoHeight)
         try {
             val sourceGainmap = photo.gainmap?.takeIf { photo.hasGainmap() && look.keepHdr }
-            val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, look.glow) }
+            val lowest = if (settings.gridSdr) GainmapMath.gridFloor(settings.hdrStrength) else 1f
+            val fill = sourceGainmap?.let { GainmapMath.fill(it.ratioMin, it.ratioMax, it.gamma, look.glow, lowest) }
             val first = plan.outputs.first()
             // Every slide has the same size, so one Exif serves them all.
             val exif = ExifCopy.segment(context, source, first.width, first.height, settings.keepLocation)
-            return plan.outputs.map { placement -> encodeOne(photo, placement, look, settings.hdrStrength, settings.quality, exif, fill) }
+            return plan.outputs.map { placement -> encodeOne(photo, placement, look, settings.hdrStrength, lowest, settings.quality, exif, fill) }
         } finally {
             photo.recycle()
         }
     }
 
-    private fun encodeOne(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float, quality: Int, exif: ByteArray?, fill: IntArray?): Encoded {
-        val bordered = BorderRenderer.render(photo, placement, look, strength)
+    private fun encodeOne(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float, lowest: Float, quality: Int, exif: ByteArray?, fill: IntArray?): Encoded {
+        val bordered = BorderRenderer.render(photo, placement, look, strength, lowest)
         val expected = bordered.gainmap?.takeIf { bordered.hasGainmap() }?.let { GainmapMeta.of(it) }
         val plain = ByteArrayOutputStream(placement.width * placement.height / 4).use {
             check(bordered.compress(Bitmap.CompressFormat.JPEG, quality, it)) { "JPEG encoder failed" }

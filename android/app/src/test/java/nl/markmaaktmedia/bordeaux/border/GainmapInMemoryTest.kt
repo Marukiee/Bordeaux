@@ -211,6 +211,25 @@ class GainmapInMemoryTest {
         assertEquals(Math.sqrt(floor.toDouble()).toFloat(), half.ratioMin[0], 1e-4f)
     }
 
+    @Test fun theGridFloorMovesOnlyTheFloor() {
+        // An Oppo map, 0 to 2.3 stops, at 60%: the file goes a stop and a quarter under white, border and photo stay.
+        val photo = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        val map = Bitmap.createBitmap(100, 75, Bitmap.Config.ALPHA_8).apply { eraseColor(Color.argb(140, 0, 0, 0)) }
+        if (!gainmapOrNull(photo, map, min = 1f, max = 4.9f)) return
+        val p = Placement(480, 380, 40, 40, 400, 300)
+        val strength = 0.6f
+        val g = BorderRenderer.render(photo, p, BorderLook(), strength, GainmapMath.gridFloor(strength)).gainmap!!
+        assertEquals(Math.pow(2.0, GainmapMath.GRID_FLOOR_STOPS).toFloat(), g.ratioMin[0], 1e-4f)
+        assertEquals(GainmapMath.scaled(4.9f, strength), g.ratioMax[0], 1e-4f)
+        val c = g.gainmapContents
+        val r = raw(c)
+        fun at(x: Int, y: Int) = r[y * c.rowBytes + x].toInt() and 0xFF
+        fun boost(b: Int) = GainmapMath.boost(b / 255f, g.ratioMin[0], g.ratioMax[0], g.gamma[0])
+        assertEquals("border at no boost", 1f, boost(at(2, 2)), 0.01f)
+        assertEquals("the photo's boost", GainmapMath.boost(140 / 255f, 1f, GainmapMath.scaled(4.9f, strength), 1f), boost(at(c.width / 2, c.height / 2)), 0.02f)
+        assertEquals("the source map is left alone", 1f, photo.gainmap!!.ratioMin[0], 0f)
+    }
+
     @Test fun thePreviewDimsTheBorderToo() {
         val photo = Bitmap.createBitmap(40, 32, Bitmap.Config.ARGB_8888)
         val map = Bitmap.createBitmap(10, 8, Bitmap.Config.ALPHA_8).apply { eraseColor(Color.argb(140, 0, 0, 0)) }

@@ -167,12 +167,9 @@
     <string name="hdr_default">Standaard %1$s</string>
     <string name="hdr_note">Alleen voor deze foto; de standaard voor elke foto staat in Instellingen, Export. Op een scherm zonder HDR blijft de rand gewoon wit.</string>
     <string name="settings_hdr_strength_sub" formatted="false">De standaard voor elke foto: hoeveel van de HDR blijft. Bij 0% wordt het gewone SDR.</string>
-    <string name="settings_glow_sub" formatted="false">De standaard voor elke foto: hoe fel de rand is op een HDR-scherm. 0% is gewoon wit, 100% zo fel als het felste deel van de foto. Onder 0% donkerder dan wit: Instagram toont het wit van een HDR-post feller dan dat van andere posts.</string>
+    <string name="settings_glow_sub" formatted="false">De standaard voor elke foto: hoe fel de rand is op een HDR-scherm. 0% is gewoon wit, 100% zo fel als het felste deel van de foto. Onder 0% donkerder dan wit, behalve op Instagram: daar is het wit van een geopende HDR-post altijd feller.</string>
     <string name="export_hdr_ok_glow">Gain map behouden, de rand zo fel als je koos. Blijft HDR op Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Bewaard zonder HDR: de HDR-sterkte staat op 0%.</string>
-    <string name="testcard_title" formatted="false">Testkaart voor Instagram</string>
-    <string name="testcard_sub" formatted="false">Je nieuwste camerafoto met witte vlakken van 0% tot -44% felheid eromheen, gemaakt zoals een export met je standaard HDR-sterkte. Vierkant: in je grid raakt elk vlak het wit dat Instagram erboven en eronder zet.</string>
-    <string name="testcard_saved" formatted="false">Opgeslagen in Pictures/Bordeaux. Post hem en kijk in je grid welk vlak even wit is als de band die Instagram erboven en eronder zet.</string>
-    <string name="testcard_failed" formatted="false">De testkaart lukte niet</string>
-    <string name="testcard_no_photo">Geen HDR-foto in de Camera-map om de kaart van te maken</string>
+    <string name="settings_grid_sdr">Grid zonder HDR</string>
+    <string name="settings_grid_sdr_sub">Instagram toont de post in je profielgrid als gewone foto, net als je andere posts, en in HDR als je hem opent. Aan de foto zelf verandert niets.</string>
 </resources>

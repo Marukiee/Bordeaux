@@ -41,6 +41,7 @@ class BordeauxPrefs(private val context: Context) {
         val glow = floatPreferencesKey("border_glow")
         val strength = floatPreferencesKey("hdr_strength")
         val keepLocation = booleanPreferencesKey("keep_location")
+        val gridSdr = booleanPreferencesKey("grid_sdr")
         val format = stringPreferencesKey("format")
         val fit = stringPreferencesKey("slide_fit")
         val join = stringPreferencesKey("slide_join")
@@ -67,6 +68,8 @@ class BordeauxPrefs(private val context: Context) {
             size = p[K.size]?.let { runCatching { ExportSize.valueOf(it) }.getOrNull() } ?: d.size,
             quality = p[K.quality] ?: d.quality,
             keepLocation = p[K.keepLocation] ?: d.keepLocation,
+            // On unless turned off (Mark, 2026-12-21): his posts should sit in the grid like the SDR ones.
+            gridSdr = p[K.gridSdr] ?: true,
             format = p[K.format]?.let { runCatching { Format.valueOf(it) }.getOrNull() } ?: d.format,
             fit = p[K.fit]?.let { runCatching { SlideFit.valueOf(it) }.getOrNull() } ?: d.fit,
             join = p[K.join]?.let { runCatching { SlideJoin.valueOf(it) }.getOrNull() } ?: d.join,
@@ -80,6 +83,7 @@ class BordeauxPrefs(private val context: Context) {
     suspend fun setGlow(v: Float) = edit { it[K.glow] = v }
     suspend fun setHdrStrength(v: Float) = edit { it[K.strength] = v }
     suspend fun setKeepLocation(v: Boolean) = edit { it[K.keepLocation] = v }
+    suspend fun setGridSdr(v: Boolean) = edit { it[K.gridSdr] = v }
     suspend fun setFormat(v: Format) = edit { it[K.format] = v.name }
     suspend fun setFit(v: SlideFit) = edit { it[K.fit] = v.name }
     suspend fun setJoin(v: SlideJoin) = edit { it[K.join] = v.name }

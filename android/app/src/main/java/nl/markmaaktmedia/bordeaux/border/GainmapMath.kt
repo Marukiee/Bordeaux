@@ -70,15 +70,35 @@ object GainmapMath {
     }
 
     /**
-     * The ratioMin a border [glow] below 0 needs. Instagram shows the white of an HDR post brighter than that of an SDR
-     * post (Mark, 2026-12-21; not with 2% HDR, and the same at any screen brightness), so the border can go under plain
-     * white. A phone's map starts at no boost (the Oppo's: 0 to 2.3 stops) and cannot go lower: its floor moves down to
-     * where the border has to be, and the photo's values move with it ([remap]). At 0 and above the map's own.
+     * The ratioMin a border [glow] below 0 needs, and no higher than [lowest] (1 is no limit; see [gridFloor]). A phone's
+     * map starts at no boost (the Oppo's: 0 to 2.3 stops) and cannot go lower: its floor moves down to where the border
+     * has to be, and the photo's values move with it ([remap]). Otherwise the map's own.
      */
-    fun ratioMinFor(ratioMin: Float, ratioMax: Float, glow: Float): Float {
-        if (!(glow < 0f) || !(ratioMax > 1f) || !(ratioMin > 0f)) return ratioMin
-        val wanted = exp(glow.coerceAtLeast(-1f) * ln(ratioMax.toDouble()))
-        return min(ratioMin.toDouble(), wanted).toFloat()
+    fun ratioMinFor(ratioMin: Float, ratioMax: Float, glow: Float, lowest: Float = 1f): Float {
+        if (!(ratioMin > 0f)) return ratioMin
+        var floor = ratioMin.toDouble()
+        if (glow < 0f && ratioMax > 1f) floor = min(floor, exp(glow.coerceAtLeast(-1f) * ln(ratioMax.toDouble())))
+        if (lowest > 0f && ratioMax > ratioMin) floor = min(floor, lowest.toDouble())
+        return floor.toFloat()
+    }
+
+    /**
+     * How far under plain white the saved map's floor goes for "Grid without HDR", in stops. Instagram shows a post as
+     * plain SDR in the profile grid once its map reaches a stop or more under white, and HDR when opened (Mark,
+     * 2026-12-21: borders at -44% and -50%, about a stop, did that; -20%, half a stop, stayed HDR). A quarter stop more
+     * for room. Nothing in the file has to use it: the floor alone is the signal, the photo keeps its boost ([remap]).
+     */
+    const val GRID_FLOOR_STOPS = -1.25
+
+    /**
+     * The [lowest] for [ratioMinFor] that puts the saved file's floor at [GRID_FLOOR_STOPS] once [strength] is worked in
+     * ([scaled]). Below about 8% the floor stops at 16 stops before scaling: a map that wide gets coarse, and a photo
+     * with that little HDR looks like SDR anyway. 1 (no limit) at 0.
+     */
+    fun gridFloor(strength: Float): Float {
+        if (!(strength > 0f)) return 1f
+        val stops = (GRID_FLOOR_STOPS / strength.coerceAtMost(1f)).coerceAtLeast(-16.0)
+        return 2.0.pow(stops).toFloat()
     }
 
     /**
@@ -100,8 +120,8 @@ object GainmapMath {
     }
 
     /** The border byte for each of r, g and b, read with the ratioMin it needs ([ratioMinFor]). */
-    fun fill(ratioMin: FloatArray, ratioMax: FloatArray, gamma: FloatArray, glow: Float): IntArray =
-        IntArray(3) { c -> glowByte(ratioMinFor(ratioMin[c], ratioMax[c], glow), ratioMax[c], gamma[c], glow) }
+    fun fill(ratioMin: FloatArray, ratioMax: FloatArray, gamma: FloatArray, glow: Float, lowest: Float = 1f): IntArray =
+        IntArray(3) { c -> glowByte(ratioMinFor(ratioMin[c], ratioMax[c], glow, lowest), ratioMax[c], gamma[c], glow) }
 
     /**
      * A ratio with the HDR strength [strength] (0 to 1) worked in: every gain, in stops, times the strength, as Keeper

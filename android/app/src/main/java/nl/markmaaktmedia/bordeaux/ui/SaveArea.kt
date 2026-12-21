@@ -198,7 +198,7 @@ private fun ResultCard(done: ExportState.Done, modifier: Modifier = Modifier) {
  * The share sheet with every file, in the order saved, so Instagram makes the carousel in that order. The grant goes
  * with the clip data: without it the receiving app may only be able to read the first.
  */
-internal fun share(context: Context, uris: List<Uri>) {
+private fun share(context: Context, uris: List<Uri>) {
     if (uris.isEmpty()) return
     val send = if (uris.size == 1) {
         Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])

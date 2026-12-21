@@ -77,7 +77,10 @@ object ExportMark {
             } else {
                 append(";f=").append(s.format).append(";size=").append(s.size)
             }
-            if (withHdr) append(";hdr=").append(s.hdrStrength).append(";glow=").append(s.look.glow) else append(";sdr")
+            if (withHdr) {
+                append(";hdr=").append(s.hdrStrength).append(";glow=").append(s.look.glow)
+                if (s.gridSdr) append(";grid")
+            } else append(";sdr")
         }
     }
 }

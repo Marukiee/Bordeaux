@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -33,21 +32,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
-import nl.markmaaktmedia.bordeaux.border.TestCard
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.photo.Gallery
 import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.ui.GLOW_FROM
 import nl.markmaaktmedia.bordeaux.ui.PercentSlider
-import nl.markmaaktmedia.bordeaux.ui.share
-import nl.markmaaktmedia.bordeaux.ui.components.BordeauxDialog
-import nl.markmaaktmedia.bordeaux.ui.components.PrimaryPillButton
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
@@ -158,7 +151,8 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
     val context = LocalContext.current
     val prefs = context.graph.prefs
     val scope = rememberCoroutineScope()
-    val settings by prefs.export.collectAsState(ExportSettings())
+    // gridSdr as the prefs start it, so its switch does not flick on as the settings load.
+    val settings by prefs.export.collectAsState(ExportSettings(gridSdr = true))
     // Asked for with the photos, but it can be missing (turned off later): then the location is lost without a word.
     var location by remember { mutableStateOf(Gallery.locationAllowed(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { location = Gallery.locationAllowed(context) }
@@ -176,11 +170,6 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         // The sliders move at once and are saved when let go, so a drag is not fifty writes.
         var strength by remember(settings.hdrStrength) { mutableFloatStateOf(settings.hdrStrength) }
         var glow by remember(settings.look.glow) { mutableFloatStateOf(settings.look.glow) }
-        var cardBusy by remember { mutableStateOf(false) }
-        var cardSaved by remember { mutableStateOf(false) }
-        var cardError by remember { mutableStateOf<Int?>(null) }
-        // What went wrong, for a screenshot: this is a tool to test with.
-        var cardErrorDetail by remember { mutableStateOf<String?>(null) }
         SettingsGroup {
             SwitchRow(
                 0, 4, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
@@ -195,31 +184,10 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
                 DefaultSlider(glow, { glow = it }, { scope.launch { prefs.setGlow(glow) } },
                     stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr, GLOW_FROM)
             }
-            // Made from the newest camera photo with the default HDR strength, so a patch's number is what the slider above should say.
-            ActionRow(
-                3, 4, BordeauxIcons.Image, stringResource(R.string.testcard_title),
-                stringResource(if (cardSaved) R.string.testcard_saved else R.string.testcard_sub),
-                onClick = {
-                    if (!cardBusy) {
-                        cardBusy = true
-                        scope.launch {
-                            val made = runCatching { withContext(Dispatchers.IO) { TestCard.save(context, settings.hdrStrength) } }
-                            cardBusy = false
-                            made.onSuccess { cardSaved = true; share(context, listOf(it)) }.onFailure {
-                                Log.w("Bordeaux", "test card", it)
-                                cardError = if (it is TestCard.NoHdrPhoto) R.string.testcard_no_photo else R.string.testcard_failed
-                                cardErrorDetail = if (it is TestCard.NoHdrPhoto) null else "${it.javaClass.simpleName}: ${it.message}"
-                            }
-                        }
-                    }
-                },
-            )
-        }
-        cardError?.let { error ->
-            BordeauxDialog(
-                title = stringResource(error), onDismiss = { cardError = null }, body = cardErrorDetail,
-                icon = BordeauxIcons.Error, iconTint = MaterialTheme.colorScheme.error,
-                actions = { PrimaryPillButton(label = stringResource(R.string.generic_ok), onClick = { cardError = null }) },
+            // The floor alone, so the border stays plain white on screens that read the whole map.
+            SwitchRow(
+                3, 4, BordeauxIcons.Grid, stringResource(R.string.settings_grid_sdr), stringResource(R.string.settings_grid_sdr_sub),
+                settings.gridSdr, { scope.launch { prefs.setGridSdr(it) } }, enabled = settings.look.keepHdr,
             )
         }
         Spacer(Modifier.height(12.dp))

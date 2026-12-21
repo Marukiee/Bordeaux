@@ -15,11 +15,12 @@ import kotlin.math.roundToInt
 /**
  * What the border looks like. [color] is an sRGB ARGB int. [glow] ([MIN_GLOW] to 1) is how bright the border is on an
  * HDR screen: 0 is plain white, exactly what SDR screens show; 1 is as bright as the brightest part of the photo; below
- * 0 darker than plain white, for Instagram ([GainmapMath.ratioMinFor]).
+ * 0 darker than plain white ([GainmapMath.ratioMinFor]). Instagram leaves out that last part: opened, an HDR post's
+ * white is brighter than an SDR post's whatever the map says under white (Mark, 2026-12-21).
  */
 data class BorderLook(val color: Int = Color.WHITE, val keepHdr: Boolean = true, val glow: Float = 0f) {
     companion object {
-        /** Half the photo's stops under plain white: a stop and a bit on the Oppo, room to find where Instagram's white matches. */
+        /** Half the photo's stops under plain white: a stop and a bit on the Oppo. */
         const val MIN_GLOW = -0.5f
     }
 }
@@ -39,7 +40,7 @@ object BorderRenderer {
      * [photo] must already have [placement]'s photo size; decode it at that size. Only the part inside the placement's
      * window is drawn, so one decoded panorama serves every slide of a carousel.
      */
-    fun render(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float = 1f): Bitmap {
+    fun render(photo: Bitmap, placement: Placement, look: BorderLook, strength: Float = 1f, lowest: Float = 1f): Bitmap {
         val space = outputSpace(photo.colorSpace)
         val base = Bitmap.createBitmap(placement.width, placement.height, Bitmap.Config.ARGB_8888, false, space)
         // In the photo's own colour space, so white is white in Display P3 as well.
@@ -56,13 +57,16 @@ object BorderRenderer {
         }
         val gainmap = photo.gainmap
         if (look.keepHdr && photo.hasGainmap() && gainmap != null) {
-            gainmap(gainmap, photo, placement, look.glow)?.let { base.gainmap = withStrength(it, strength) }
+            gainmap(gainmap, photo, placement, look.glow, lowest)?.let { base.gainmap = withStrength(it, strength) }
         }
         return base
     }
 
-    /** The gain map [render] puts on the result: the photo's own under the window, the glow's value around it. */
-    internal fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, glow: Float): Gainmap? {
+    /**
+     * The gain map [render] puts on the result: the photo's own under the window, the glow's value around it. Its floor
+     * is no higher than [lowest] ([GainmapMath.gridFloor]), before the strength.
+     */
+    private fun gainmap(source: Gainmap, photo: Bitmap, placement: Placement, glow: Float, lowest: Float): Gainmap? {
         var contents = source.gainmapContents
         val single = contents.config == Bitmap.Config.ALPHA_8
         if (!single && contents.config != Bitmap.Config.ARGB_8888) contents = contents.copy(Bitmap.Config.ARGB_8888, false) ?: return null
@@ -79,12 +83,12 @@ object BorderRenderer {
         val top = (window.top * sy).roundToInt().coerceIn(0, height)
         val bottom = (window.bottom * sy).roundToInt().coerceIn(0, height)
 
-        val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, glow)
-        // A border under plain white can need a lower floor than the photo's map has; its values then move with it.
+        val fill = GainmapMath.fill(source.ratioMin, source.ratioMax, source.gamma, glow, lowest)
+        // A border under plain white or the grid's floor can need a lower floor than the photo's map has; its values then move with it.
         val sourceMin = source.ratioMin
         val sourceMax = source.ratioMax
         val sourceGamma = source.gamma
-        val luts = Array(3) { c -> GainmapMath.remap(sourceMin[c], sourceMax[c], sourceGamma[c], GainmapMath.ratioMinFor(sourceMin[c], sourceMax[c], glow)) }
+        val luts = Array(3) { c -> GainmapMath.remap(sourceMin[c], sourceMax[c], sourceGamma[c], GainmapMath.ratioMinFor(sourceMin[c], sourceMax[c], glow, lowest)) }
         val moved = luts.any { lut -> lut.indices.any { lut[it] != it } }
         val out = if (single) Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
             else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888, false, contents.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
@@ -117,7 +121,7 @@ object BorderRenderer {
             }
         }
         out.copyPixelsFromBuffer(ByteBuffer.wrap(dst))
-        return withFloor(copyMetadata(source, out), glow)
+        return withFloor(copyMetadata(source, out), glow, lowest)
     }
 
     /**
@@ -149,11 +153,11 @@ object BorderRenderer {
         return target
     }
 
-    /** [target] with its ratioMin as low as a border [glow] below 0 needs ([GainmapMath.ratioMinFor]); else as it is. */
-    fun withFloor(target: Gainmap, glow: Float): Gainmap {
+    /** [target] with its ratioMin as low as a border [glow] below 0 or [lowest] needs ([GainmapMath.ratioMinFor]); else as it is. */
+    fun withFloor(target: Gainmap, glow: Float, lowest: Float = 1f): Gainmap {
         val min = target.ratioMin
         val max = target.ratioMax
-        val floor = FloatArray(3) { GainmapMath.ratioMinFor(min[it], max[it], glow) }
+        val floor = FloatArray(3) { GainmapMath.ratioMinFor(min[it], max[it], glow, lowest) }
         if (!floor.contentEquals(min)) target.setRatioMin(floor[0], floor[1], floor[2])
         return target
     }

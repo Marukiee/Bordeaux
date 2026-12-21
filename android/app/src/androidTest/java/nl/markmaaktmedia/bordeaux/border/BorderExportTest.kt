@@ -170,6 +170,31 @@ class BorderExportTest {
         )
     }
 
+    @Test fun theGridFloorKeepsBorderAndPhotoAsTheyWere() {
+        // For Instagram's grid: the file's floor goes a stop and a quarter under white, nothing on screen moves.
+        val src = UltraHdrFixtures.writeUltraHdr(
+            File(context.cacheDir, "grid.jpg"), 2000, 1500,
+            gainmap = UltraHdrFixtures.gainmap(2000, 1500, ratioMin = 1f, ratioMax = 4.9f, background = 140),
+        )
+        val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, gridSdr = true))
+        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        assertTrue(out.verification.hdrOk)
+        assertTrue(out.verification.borderChecked)
+        val back = decode(out.bytes)
+        val g = back.gainmap!!
+        assertEquals(Math.pow(2.0, GainmapMath.GRID_FLOOR_STOPS).toFloat(), g.ratioMin[0], 0.01f)
+        assertEquals(4.9f, g.ratioMax[0], 0.05f)
+        val p = out.placement
+        fun boost(b: Int) = GainmapMath.boost(b / 255f, g.ratioMin[0], g.ratioMax[0], g.gamma[0])
+        assertEquals("border at no boost", 1f, boost(gainAt(back, p.width / 2, p.photoY / 2)), 0.05f)
+        assertEquals(
+            "the photo's boost",
+            GainmapMath.boost(140 / 255f, 1f, 4.9f, 1f),
+            boost(gainAt(back, p.photoX + p.photoWidth / 10, p.photoY + p.photoHeight / 10)),
+            0.05f,
+        )
+    }
+
     @Test fun halfTheStrengthHalvesTheStops() {
         val src = hdrSource("strength.jpg")
         val out = Exporter.encode(context, Uri.fromFile(src), 2000, 1500, ExportSettings(fraction = 0.1f, hdrStrength = 0.5f))

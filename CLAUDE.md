@@ -84,11 +84,17 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   `ExportCheck` vergelijkt de rand met de gekozen byte. Het voorbeeld tekent de rand als klein wit vlak met diezelfde
   gain map (`HdrPreview.border`). Schuiven in stappen van 2% (Mark wilde fijner dan 5%).
 - **Onder 0%** (tot `BorderLook.MIN_GLOW`, -50%) is de rand in HDR donkerder dan wit: `-glow` keer de stops van
-  `ratioMax` eronder. Reden: Instagram toont het wit van een HDR-post feller dan dat van een SDR-post (Mark, 2026-12-21,
-  bij Felheid 0%; niet bij 2% HDR-sterkte, en gelijk bij elke helderheid van het scherm, dus een vaste verhouding).
-  Het bestand is volgens de standaard goed: de rand staat op boost 1,0. Een Oppo-map begint op 0 stops en kan niet lager,
-  dus `GainmapMath.ratioMinFor` verlaagt de ratioMin van de uitvoer en `remap` schuift de bytes van de foto mee, zodat
-  de foto dezelfde boost houdt. Met de HDR-sterkte schaalt het dimmen mee, net als de felheid.
+  `ratioMax` eronder. Een Oppo-map begint op 0 stops en kan niet lager, dus `GainmapMath.ratioMinFor` verlaagt de
+  ratioMin van de uitvoer en `remap` schuift de bytes van de foto mee, zodat de foto dezelfde boost houdt. Met de
+  HDR-sterkte schaalt het dimmen mee, net als de felheid. **Instagram negeert dit**: geopend is het wit van een HDR-post
+  daar altijd feller dan dat van een SDR-post, wat de map onder wit ook zegt (Mark, 2026-12-21, met een testkaart van
+  0% tot -44%: alle vlakken even fel). Dat valt vanuit het bestand niet op te lossen.
+- **Grid zonder HDR** (`ExportSettings.gridSdr`, in de app standaard aan, Mark 2026-12-21): Instagram toont een post
+  als SDR in het profielgrid zodra de gain map een stop of meer onder wit reikt, en HDR als je hem opent (-44% en -50%
+  deden dat, -20% niet). Bordeaux zet de ratioMin van het bestand op `GainmapMath.GRID_FLOOR_STOPS` (-1,25 stops, na
+  de HDR-sterkte: `gridFloor`) en schuift de bytes mee zoals hierboven; de rand blijft op boost 1,0, de foto verandert
+  niet. Of de vloer alleen genoeg is, of dat Instagram ook pixels onder wit wil zien, moet Mark nog bevestigen; zo niet,
+  dan geeft Felheid -50% hetzelfde grid.
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
 - Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). MediaStore en de Photo Picker
@@ -180,16 +186,10 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   komt van Keeper-branch `claude/markupdate-controles` (som ook bij hergebruik, status van de `.sha256`, te vaak
   gevraagd), en Bordeaux vraagt toestemming voor meldingen zodra een update begint (`AppRoot`): de updater meldt het
   als Android de installatie wil bevestigen terwijl Bordeaux niet voorin staat.
-- 2026-12-21 (avond): de rand van een Bordeaux-post gloeide op Instagram feller dan de SDR-posts. Uitgezocht: de rand
-  staat op boost 1,0, Instagram laat HDR-wit feller zien. Felheid kan nu onder 0% (zie HDR-pijplijn). De stand die op
-  Instagram gelijk is aan SDR-wit moet Mark nog vinden: daarvoor maakt Instellingen, Export een testkaart
-  (`TestCard`): vierkant, witte vlakken van 0% tot -44% met hun getal tot aan de boven- en onderrand (Instagrams grid
-  zet wit boven en onder een vierkante post, zo raakt elk vlak dat wit; Marks idee), de nieuwste HDR-foto uit de
-  Camera-map groot ertussen, met de gain map, instellingen en Exif van die foto en de standaard HDR-sterkte. Het getal van het vlak dat
-  matcht is dan de stand van de schuif. Een kaart zonder foto en Exif kwam op Instagram niet als HDR door, een foto
-  met -20% wel (Mark, 2026-12-21), dus Instagram kan een gain map onder 0 stops aan. Ook een kaart van een echte foto
-  met Exif, als strook tussen grote vlakken en met een vlak op de volle boost, kwam niet als HDR door (in de galerij
-  wel); nu lijkt hij zoveel mogelijk op een export: vooral foto, geen vlak op de volle boost.
+- 2026-12-21 (avond): de rand van een Bordeaux-post gloeide op Instagram feller dan de SDR-posts. Uitgezocht met
+  Felheid onder 0% en een testkaart (vlakken van 0% tot -44%, weer weggehaald): geopend toont Instagram HDR-wit altijd
+  feller, maar een map die een stop onder wit reikt maakt de post SDR in het grid. Dat is wat Mark wil; zie "Grid
+  zonder HDR" in de HDR-pijplijn. Kaarten zonder Exif of met een vlak op de volle boost kwamen niet als HDR door.
 - Robolectric houdt gain maps wel in het geheugen met `@Config(sdk = [34])`; alleen `Gainmap(Gainmap, Bitmap)` (vanaf 35
   in `copyMetadata`) faalt daar. `BorderRenderer.render` en `Resample.to` zijn dus met gain map te unit-testen; comprimeren
   en decoderen nog steeds alleen op de emulator.

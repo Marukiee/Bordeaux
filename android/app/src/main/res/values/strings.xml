@@ -175,12 +175,9 @@
     <string name="hdr_default">Default %1$s</string>
     <string name="hdr_note">For this photo only; the defaults for every photo are in Settings, Export. On a screen without HDR the border stays plain white.</string>
     <string name="settings_hdr_strength_sub" formatted="false">The default for every photo: how much of its HDR stays. 0% saves plain SDR.</string>
-    <string name="settings_glow_sub" formatted="false">The default for every photo: how bright the border is on an HDR screen. 0% is plain white, 100% as bright as the brightest part of the photo. Below 0% darker than white: Instagram shows the white of an HDR post brighter than that of other posts.</string>
+    <string name="settings_glow_sub" formatted="false">The default for every photo: how bright the border is on an HDR screen. 0% is plain white, 100% as bright as the brightest part of the photo. Below 0% darker than white, except on Instagram: there the white of an opened HDR post is always brighter.</string>
     <string name="export_hdr_ok_glow">Gain map kept, the border as bright as you chose. Stays HDR on Instagram.</string>
     <string name="export_sdr_strength" formatted="false">Saved without HDR: the HDR strength is 0%.</string>
-    <string name="testcard_title" formatted="false">Test card for Instagram</string>
-    <string name="testcard_sub" formatted="false">Your newest camera photo with white patches from 0% to -44% border brightness around it, made like an export with your default HDR strength. Square: in your grid each patch meets the white Instagram puts above and below.</string>
-    <string name="testcard_saved" formatted="false">Saved in Pictures/Bordeaux. Post it and see in your grid which patch is as white as the band Instagram puts above and below it.</string>
-    <string name="testcard_failed" formatted="false">The test card could not be made</string>
-    <string name="testcard_no_photo">No HDR photo in the Camera folder to make the card from</string>
+    <string name="settings_grid_sdr">Grid without HDR</string>
+    <string name="settings_grid_sdr_sub">Instagram shows the post as a plain photo in your profile grid, like your other posts, and in HDR once opened. The photo itself stays the same.</string>
 </resources>

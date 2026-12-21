@@ -167,6 +167,13 @@ Bijwerken zonder verwijderen werkt alleen als elke build met dezelfde sleutel is
   foto op Instagram-formaat valt terug op Full (max. `MAX_EDGE`), Fill van een panorama boven 30:1 blijft binnen het
   geheugenbudget, `edits.json` verliest bij één kapot item alleen dat item. De sweep- en randgeval-tests van die ronde
   staan in de suite (`LayoutSweepTest`, `JpegEditEdgeTest`, `GainmapInMemoryTest`, `ReviewFindingsTest` en meer).
+- 2026-12-21 (avond): een tik op een balletfoto in de galerij opende een panorama (Mark). Android's miniatuur van dat
+  panorama was de balletfoto, in de vorm van het panorama: een oude uit Android's cache, of een die het bestand in zijn
+  Exif meedraagt. Galerij en strip vergelijken nu de vorm van de miniatuur met de foto (`Thumbs.sameShape`) en lezen bij
+  verschil de foto zelf (`MediaThumbs.own`); `GalleryTest.aThumbnailOfAnotherPhotoIsNotShown` legt het vast. De updater
+  komt van Keeper-branch `claude/markupdate-controles` (som ook bij hergebruik, status van de `.sha256`, te vaak
+  gevraagd), en Bordeaux vraagt toestemming voor meldingen zodra een update begint (`AppRoot`): de updater meldt het
+  als Android de installatie wil bevestigen terwijl Bordeaux niet voorin staat.
 - Robolectric houdt gain maps wel in het geheugen met `@Config(sdk = [34])`; alleen `Gainmap(Gainmap, Bitmap)` (vanaf 35
   in `copyMetadata`) faalt daar. `BorderRenderer.render` en `Resample.to` zijn dus met gain map te unit-testen; comprimeren
   en decoderen nog steeds alleen op de emulator.

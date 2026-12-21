@@ -1,5 +1,7 @@
 package nl.markmaaktmedia.bordeaux.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -44,6 +46,9 @@ import nl.markmaaktmedia.bordeaux.ui.components.NavItem
 import nl.markmaaktmedia.bordeaux.ui.components.SlideHost
 import nl.markmaaktmedia.bordeaux.ui.settings.SettingsPage
 import nl.markmaaktmedia.bordeaux.ui.theme.BordeauxIcons
+import nl.markmaaktmedia.markupdate.UpdateState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
@@ -67,6 +72,18 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 
     // Also when the app has been in memory for days; the updater keeps track of whether a check is due.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { context.graph.updater.checkIfDueAsync() }
+    // Notifications are only for the updater: when Android wants the install confirmed while Bordeaux is not in front.
+    // Asked when an update starts, as Keeper asks right before it converts; Android itself stops asking after two no's.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // Mapped first, so the progress of a download does not recompose the whole app.
+    val downloading by remember(context) {
+        context.graph.updater.state.map { it is UpdateState.Downloading }.distinctUntilChanged()
+    }.collectAsState(false)
+    LaunchedEffect(downloading) {
+        if (downloading && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val settings by vm.settings.collectAsState()
     val saved by vm.saved.collectAsState()

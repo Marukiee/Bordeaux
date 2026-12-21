@@ -32,15 +32,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.markmaaktmedia.bordeaux.AppLanguage
 import nl.markmaaktmedia.bordeaux.R
 import nl.markmaaktmedia.bordeaux.border.ExportSettings
+import nl.markmaaktmedia.bordeaux.border.TestCard
 import nl.markmaaktmedia.bordeaux.graph
 import nl.markmaaktmedia.bordeaux.photo.Gallery
 import nl.markmaaktmedia.bordeaux.photo.GalleryFilter
 import nl.markmaaktmedia.bordeaux.ui.GLOW_FROM
 import nl.markmaaktmedia.bordeaux.ui.PercentSlider
+import nl.markmaaktmedia.bordeaux.ui.share
+import nl.markmaaktmedia.bordeaux.ui.components.BordeauxDialog
+import nl.markmaaktmedia.bordeaux.ui.components.PrimaryPillButton
 import nl.markmaaktmedia.bordeaux.ui.ScreenHeader
 import nl.markmaaktmedia.bordeaux.ui.components.ActionRow
 import nl.markmaaktmedia.bordeaux.ui.components.ContentRow
@@ -169,21 +175,44 @@ internal fun ExportPage(onBack: () -> Unit, contentPadding: PaddingValues) {
         // The sliders move at once and are saved when let go, so a drag is not fifty writes.
         var strength by remember(settings.hdrStrength) { mutableFloatStateOf(settings.hdrStrength) }
         var glow by remember(settings.look.glow) { mutableFloatStateOf(settings.look.glow) }
+        var cardBusy by remember { mutableStateOf(false) }
+        var cardSaved by remember { mutableStateOf(false) }
+        var cardFailed by remember { mutableStateOf(false) }
         SettingsGroup {
             SwitchRow(
-                0, 3, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
+                0, 4, BordeauxIcons.Hdr, stringResource(R.string.settings_keep_hdr), stringResource(R.string.settings_keep_hdr_sub),
                 settings.look.keepHdr, { scope.launch { prefs.setKeepHdr(it) } },
             )
             // These two only mean something while the gain map is written.
-            ContentRow(1, 3, BordeauxIcons.Hdr, stringResource(R.string.hdr_strength)) {
+            ContentRow(1, 4, BordeauxIcons.Hdr, stringResource(R.string.hdr_strength)) {
                 DefaultSlider(strength, { strength = it }, { scope.launch { prefs.setHdrStrength(strength) } },
                     stringResource(R.string.badge_sdr), stringResource(R.string.badge_hdr), stringResource(R.string.settings_hdr_strength_sub), settings.look.keepHdr)
             }
-            ContentRow(2, 3, BordeauxIcons.Bright, stringResource(R.string.border_glow)) {
+            ContentRow(2, 4, BordeauxIcons.Bright, stringResource(R.string.border_glow)) {
                 DefaultSlider(glow, { glow = it }, { scope.launch { prefs.setGlow(glow) } },
                     stringResource(R.string.border_glow_low), stringResource(R.string.border_glow_high), stringResource(R.string.settings_glow_sub), settings.look.keepHdr, GLOW_FROM)
             }
+            // Made with the default HDR strength, so a patch's number is what the slider above should say.
+            ActionRow(
+                3, 4, BordeauxIcons.Image, stringResource(R.string.testcard_title),
+                stringResource(if (cardSaved) R.string.testcard_saved else R.string.testcard_sub),
+                onClick = {
+                    if (!cardBusy) {
+                        cardBusy = true
+                        scope.launch {
+                            val made = runCatching { withContext(Dispatchers.Default) { TestCard.save(context, settings.hdrStrength) } }
+                            cardBusy = false
+                            made.onSuccess { cardSaved = true; share(context, listOf(it)) }.onFailure { cardFailed = true }
+                        }
+                    }
+                },
+            )
         }
+        if (cardFailed) BordeauxDialog(
+            title = stringResource(R.string.testcard_failed), onDismiss = { cardFailed = false },
+            icon = BordeauxIcons.Error, iconTint = MaterialTheme.colorScheme.error,
+            actions = { PrimaryPillButton(label = stringResource(R.string.generic_ok), onClick = { cardFailed = false }) },
+        )
         Spacer(Modifier.height(12.dp))
         val rows = if (locationMissing) 3 else 2
         SettingsGroup {

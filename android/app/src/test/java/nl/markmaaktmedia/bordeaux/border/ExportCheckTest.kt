@@ -61,6 +61,15 @@ class ExportCheckTest {
         assertEquals(6, sample.tolerance)
     }
 
+    @Test fun aColourGainMapIsComparedOnBrightness() {
+        val meant = intArrayOf(64, 64, 64)
+        // JPEG keeps colour at half size: a colourful photo pulls the border's colour about, not its brightness.
+        assertEquals(0.0, ExportCheck.mismatch(intArrayOf(74, 59, 64), meant), 0.2)
+        // A wrong border is wrong in brightness too.
+        assertEquals(10.0, ExportCheck.mismatch(intArrayOf(74, 74, 74), meant), 0.01)
+        assertEquals(5.0, ExportCheck.mismatch(intArrayOf(69), intArrayOf(64)), 0.0)
+    }
+
     @Test fun noBorderIsNotRead() {
         val p = Placement(1080, 1080, 0, 0, 1080, 1080)
         assertNull(ExportCheck.borderValue(contents(p), p))

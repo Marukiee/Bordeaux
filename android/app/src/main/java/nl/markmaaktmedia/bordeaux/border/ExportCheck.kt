@@ -54,9 +54,12 @@ object ExportCheck {
     private const val BORDER_TOLERANCE = 3
     /** One JPEG block (8 px) of border at least: in a thinner band the photo's edge rings into the sample. */
     private const val MIN_SAMPLE_BAND = 8
-    /** A corner of border both ways, at least this deep in gain map pixels, for a border too thin for a band. */
-    private const val MIN_CORNER = 3
-    /** In a corner the photo shares the JPEG block (with colour, a 16 px one), so it may ring in a little more. */
+    /**
+     * A corner of border both ways, at least this deep in gain map pixels, for a border too thin for a band. From 6 the
+     * photo has at most 4 of the 64 pixels of the corner's JPEG block, too few to ring far.
+     */
+    private const val MIN_CORNER = 6
+    /** In a corner the photo shares the JPEG block, so it may ring in a little more. */
     private const val CORNER_TOLERANCE = 6
 
     /**
@@ -92,8 +95,7 @@ object ExportCheck {
                     val sample = borderValue(gainmap.gainmapContents, placement)
                     if (sample != null) {
                         borderChecked = true
-                        val value = sample.values
-                        if (value.indices.any { abs(value[it] - borderFill[it]) > sample.tolerance }) problems += Problem.BorderNotNeutral
+                        if (mismatch(sample.values, borderFill) > sample.tolerance) problems += Problem.BorderNotNeutral
                     }
                 }
             }
@@ -112,6 +114,17 @@ object ExportCheck {
             close(a.displayRatioForFullHdr, b.displayRatioForFullHdr) &&
             close(a.minDisplayRatioForHdrTransition, b.minDisplayRatioForHdrTransition)
     }
+
+    /**
+     * How far [value] is from [expected]. A gain map with three channels is stored as JPEG colour, which keeps colour at
+     * half size: a colourful photo then rings into the border's colour well past its 8 px block (a test with a
+     * magenta and green map at quality 90 was off by more than 6). Brightness is kept at full size, and the weighted
+     * sum of R, G and B is exactly that brightness again, so the colour error drops out of it.
+     */
+    internal fun mismatch(value: IntArray, expected: IntArray): Double =
+        if (value.size == 1) abs(value[0] - expected[0]).toDouble() else abs(luma(value) - luma(expected))
+
+    private fun luma(v: IntArray): Double = 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]
 
     /** A gain map value read from the border, per channel, and how far JPEG may have moved it there. */
     class BorderSample(val values: IntArray, val tolerance: Int)

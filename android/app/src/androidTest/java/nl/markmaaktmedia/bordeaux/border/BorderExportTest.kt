@@ -117,7 +117,10 @@ class BorderExportTest {
         }
         val src = UltraHdrFixtures.writeUltraHdr(File(context.cacheDir, "busy.jpg"), w, h, gainmap = gainmap)
         val out = Exporter.encode(context, Uri.fromFile(src), w, h, ExportSettings(format = Format.Original, quality = 90))
-        assertTrue("problems: ${out.verification.problems}", out.verification.ok)
+        val back = decode(out.bytes)
+        val read = ExportCheck.borderValue(back.gainmap!!.gainmapContents, out.placement)?.values?.toList()
+        Log.i("BorderExportTest", "busy photo, thin border: read $read where 64 was meant")
+        assertTrue("problems: ${out.verification.problems}, read $read", out.verification.ok)
         assertTrue("corner measured", out.verification.borderChecked)
     }
 

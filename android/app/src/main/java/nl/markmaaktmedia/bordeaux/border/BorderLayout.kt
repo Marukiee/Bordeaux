@@ -88,9 +88,13 @@ object BorderLayout {
 
     /**
      * Gain maps are a whole fraction of the photo (1/1, 1/2 or 1/4). A border that is a multiple of 4 puts the photo's
-     * edge on a whole gain map pixel at each of those, so no gain map pixel is half border, half photo.
+     * edge on a whole gain map pixel at each of those, so no gain map pixel is half border, half photo; a canvas that is
+     * one gives a map of exactly that fraction ([onGrid]).
      */
     const val ALIGN = 4
+
+    /** The sides of a canvas with a border: a half gain map decoded at 1/8 is still a whole number of pixels. */
+    const val CANVAS_ALIGN = 16
 
     /**
      * The photo at its own size, up to [MAX_EDGE]. Not 1080 wide for Instagram: posts came out sharper when Instagram
@@ -117,7 +121,7 @@ object BorderLayout {
             val ph = if (sw >= sh) short else long
             val b = snap(f * min(pw, ph) / (1 - 2 * f), maxBorder = MAX_EDGE)
             // Snapping the border to whole gain map pixels can push it a pixel or two over.
-            if (long + 2 * b <= MAX_EDGE || long <= 1) return Placement(pw + 2 * b, ph + 2 * b, b, b, pw, ph)
+            if (long + 2 * b <= MAX_EDGE || long <= 1) return onGrid(Placement(pw + 2 * b, ph + 2 * b, b, b, pw, ph), null)
             long--
         }
     }
@@ -145,9 +149,30 @@ object BorderLayout {
                 h = max(h, ph + 2 * b)
                 if (w.toDouble() / h > r) h = ceil(w / r).toInt() else w = ceil(h * r).toInt()
             }
-            if (max(w, h) <= MAX_EDGE) return inCanvas(pw, ph, w, h, b, exact = true)
+            if (max(w, h) <= MAX_EDGE) return onGrid(inCanvas(pw, ph, w, h, b, exact = true), r)
             scale *= MAX_EDGE.toDouble() / max(w, h) * 0.999
         }
+    }
+
+    /**
+     * [p] on a canvas whose sides are whole multiples of [CANVAS_ALIGN], so a gain map at a half or a quarter has
+     * exactly half or a quarter as many pixels both ways, also when a gallery decodes it at 1/2, 1/4 or 1/8 or in
+     * tiles. Otherwise a decoder can round the photo up and its map down and leave the last row of the map empty: byte
+     * 0, which under the grid floor ([GainmapMath.gridFloor]) is a stop and a quarter under white, a grey line along
+     * the bottom in the Oppo gallery (Mark, 2026-12-22). The extra pixels go to the border, shared out on whole gain
+     * map pixels: no side more than two of those wider than another, opposite sides within one. Without a border on
+     * some side (0%) it stays as it is.
+     */
+    private fun onGrid(p: Placement, r: Double?): Placement {
+        if (p.photoX <= 0 || p.photoY <= 0) return p
+        var w = alignUp(p.width, CANVAS_ALIGN)
+        val h = alignUp(p.height, CANVAS_ALIGN)
+        // A fixed shape never gets taller than itself: Instagram cuts a post taller than 4:5.
+        if (r != null && w < h * r - 1e-9) w = alignUp(ceil(h * r - 1e-9).toInt(), CANVAS_ALIGN)
+        if (w == p.width && h == p.height) return p
+        // Half the room on each side, to the nearest gain map pixel.
+        fun centre(room: Int) = (room + ALIGN) / (2 * ALIGN) * ALIGN
+        return Placement(w, h, centre(w - p.photoWidth), centre(h - p.photoHeight), p.photoWidth, p.photoHeight)
     }
 
     /**
@@ -172,7 +197,7 @@ object BorderLayout {
 
     internal fun alignDown(v: Int): Int = v / ALIGN * ALIGN
 
-    internal fun alignUp(v: Int): Int = (v + ALIGN - 1) / ALIGN * ALIGN
+    internal fun alignUp(v: Int, step: Int = ALIGN): Int = (v + step - 1) / step * step
 
     private fun snap(exact: Double, maxBorder: Int): Int {
         if (exact <= 0.0) return 0

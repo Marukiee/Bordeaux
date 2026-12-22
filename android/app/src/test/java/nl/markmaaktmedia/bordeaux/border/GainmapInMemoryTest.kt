@@ -230,6 +230,27 @@ class GainmapInMemoryTest {
         assertEquals("the source map is left alone", 1f, photo.gainmap!!.ratioMin[0], 0f)
     }
 
+    @Test fun theMapIsExactlyAHalfOrAQuarterOfTheCanvas() {
+        // A viewer that scales the map by the width alone read past its last row when the map was one row short for
+        // that: a dark line along the bottom under the grid floor (Mark, 2026-12-22).
+        val problems = ArrayList<String>()
+        for ((sw, sh) in listOf(1001 to 1333, 1531 to 2041, 2041 to 1531, 999 to 999, 1234 to 1645)) for (format in listOf(Format.Original, Format.FourFive, Format.Square)) for (k in listOf(2, 4)) {
+            val p = BorderLayout.place(sw, sh, BorderLayout.DEFAULT_FRACTION, format)
+            val photo = Bitmap.createBitmap(p.photoWidth, p.photoHeight, Bitmap.Config.ARGB_8888)
+            // As Resample.to makes it: each side of the decoder's map rounded on its own.
+            val map = Bitmap.createBitmap(Math.round(p.photoWidth.toDouble() / k).toInt(), Math.round(p.photoHeight.toDouble() / k).toInt(), Bitmap.Config.ALPHA_8)
+            map.eraseColor(Color.argb(140, 0, 0, 0))
+            if (!gainmapOrNull(photo, map, min = 1f, max = 4.9f)) return
+            val g = BorderRenderer.render(photo, p, BorderLook(), 1f, GainmapMath.gridFloor(1f)).gainmap!!.gainmapContents
+            if (g.width * k != p.width || g.height * k != p.height) problems += "$sw x $sh $format 1/$k: canvas ${p.width} x ${p.height}, map ${g.width} x ${g.height}"
+            val r = raw(g)
+            val last = r[(g.height - 1) * g.rowBytes + g.width / 2].toInt() and 0xFF
+            if (last != r[g.width / 2].toInt() and 0xFF) problems += "$sw x $sh $format 1/$k: last row $last"
+            photo.recycle()
+        }
+        if (problems.isNotEmpty()) fail(problems.joinToString("\n"))
+    }
+
     @Test fun thePreviewDimsTheBorderToo() {
         val photo = Bitmap.createBitmap(40, 32, Bitmap.Config.ARGB_8888)
         val map = Bitmap.createBitmap(10, 8, Bitmap.Config.ALPHA_8).apply { eraseColor(Color.argb(140, 0, 0, 0)) }

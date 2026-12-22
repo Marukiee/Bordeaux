@@ -8,9 +8,14 @@ import kotlin.math.min
 
 class BorderLayoutTest {
     private fun check(p: Placement) {
-        assertEquals(p.width, p.photoX * 2 + p.photoWidth)
-        assertEquals(p.height, p.photoY * 2 + p.photoHeight)
-        assertEquals("same border on all sides", p.photoX, p.photoY)
+        // The same border all round, but for a few pixels more to put the canvas on the grid (BorderLayout.onGrid).
+        assertTrue("$p", abs(p.width - (p.photoX * 2 + p.photoWidth)) <= BorderLayout.ALIGN)
+        assertTrue("$p", abs(p.height - (p.photoY * 2 + p.photoHeight)) <= BorderLayout.ALIGN)
+        if (p.photoX > 0 && p.photoY > 0) {
+            assertEquals("canvas on the grid", 0, p.width % BorderLayout.CANVAS_ALIGN)
+            assertEquals(0, p.height % BorderLayout.CANVAS_ALIGN)
+        }
+        assertTrue("same border on all sides: $p", abs(p.photoX - p.photoY) <= 2 * BorderLayout.ALIGN)
         assertEquals("border on whole gain map pixels", 0, p.border % BorderLayout.ALIGN)
     }
 
@@ -18,7 +23,8 @@ class BorderLayoutTest {
         for ((w, h) in listOf(4000 to 3000, 3000 to 4000, 6000 to 2000)) {
             val p = BorderLayout.place(w, h, 0.1f)
             val short = min(p.width, p.height)
-            assertTrue("$w x $h: border ${p.border} of $short", abs(p.border - 0.1 * short) <= BorderLayout.ALIGN / 2.0 + 0.5)
+            // Within half a gain map pixel, and up to one more for the grid.
+            assertTrue("$w x $h: border ${p.border} of $short", abs(p.border - 0.1 * short) <= 1.5 * BorderLayout.ALIGN + 0.5)
         }
     }
 
@@ -66,8 +72,9 @@ class BorderLayoutTest {
             val p = BorderLayout.place(w, h, 0.05f, format)
             assertEquals(w, p.photoWidth)
             assertEquals(h, p.photoHeight)
-            assertEquals("$format $w x $h", format.ratio!!.toDouble(), p.width.toDouble() / p.height, 0.002)
-            val b = BorderLayout.border(0.05, p.width, p.height)
+            // Never taller than the shape, at most a grid step wider.
+            assertTrue("$format $w x $h: ${p.width} x ${p.height}", p.width - p.height * format.ratio!! in -1e-6..BorderLayout.CANVAS_ALIGN.toDouble())
+            val b = BorderLayout.border(0.05, p.width, p.height) - BorderLayout.ALIGN
             assertTrue(p.photoX >= b && p.photoY >= b && p.photoX + w <= p.width - b && p.photoY + h <= p.height - b)
         }
     }

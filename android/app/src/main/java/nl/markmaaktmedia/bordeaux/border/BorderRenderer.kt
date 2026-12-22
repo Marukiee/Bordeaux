@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -70,11 +71,17 @@ object BorderRenderer {
         var contents = source.gainmapContents
         val single = contents.config == Bitmap.Config.ALPHA_8
         if (!single && contents.config != Bitmap.Config.ARGB_8888) contents = contents.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        // The decoder gave the gain map at the photo's scale (often a quarter); the result gets the same scale.
-        val sx = contents.width.toDouble() / photo.width
-        val sy = contents.height.toDouble() / photo.height
-        val width = max(1, (placement.width * sx).roundToInt())
-        val height = max(1, (placement.height * sy).roundToInt())
+        // The decoder gave the gain map at the photo's scale (a half on the Oppo); the result gets the same scale. When
+        // that is a whole fraction, one factor for both ways and the map exactly that fraction of the canvas: rounding
+        // each side on its own could leave it a row short, which a viewer shows as a grey line ([BorderLayout.onGrid]).
+        val fx = photo.width.toDouble() / contents.width
+        val fy = photo.height.toDouble() / contents.height
+        val k = fx.roundToInt()
+        val whole = k >= 1 && abs(fx - k) < 0.01 * k && abs(fy - k) < 0.01 * k
+        val sx = if (whole) 1.0 / k else 1 / fx
+        val sy = if (whole) 1.0 / k else 1 / fy
+        val width = max(1, if (whole) (placement.width + k - 1) / k else (placement.width * sx).roundToInt())
+        val height = max(1, if (whole) (placement.height + k - 1) / k else (placement.height * sy).roundToInt())
         val x = (placement.photoX * sx).roundToInt()
         val y = (placement.photoY * sy).roundToInt()
         val window = placement.window

@@ -95,6 +95,12 @@ Niet op Mark's Mac maar in een cloud-container (Linux x86_64, geen KVM, dus geen
   de HDR-sterkte: `gridFloor`) en schuift de bytes mee zoals hierboven; de rand blijft op boost 1,0, de foto verandert
   niet. Of de vloer alleen genoeg is, of dat Instagram ook pixels onder wit wil zien, moet Mark nog bevestigen; zo niet,
   dan geeft Felheid -50% hetzelfde grid.
+- **Canvas op een raster van 16** (Mark, 2026-12-22: grijze streep onderaan in de Oppo-galerij). Sinds de gridvloer is
+  gain map-byte 0 niet neutraal maar -1,25 stops. Een decoder die de foto naar boven en de map naar beneden afrondt (op
+  1/2, 1/4, 1/8 of in tegels, zie het commentaar in AOSP's `BitmapRegionDecoder.cpp`) laat de laatste rij van de map
+  leeg, dus 0: een grijze lijn. Daarom zijn de zijden van een canvas met rand een veelvoud van 16 (`BorderLayout.onGrid`)
+  en is de map precies de helft of een kwart (`BorderRenderer.gainmap`); de extra pixels gaan naar de rand, verdeeld op
+  hele gain map-pixels. Dat dit de streep echt wegneemt, moet Mark nog bevestigen.
 - Skia's Ultra HDR-encoder zet een eigen mini-Exif (alleen de Exif-versie) in elk beeld en de MPF vlak voor de scan.
   `JpegEdit.putExif` vervangt die Exif door die van de foto en past de MPF-lengte (en zo nodig offsets) aan.
 - Locatie blijft standaard in het bestand ("Locatie weghalen" staat uit, Mark 2026-12-19). MediaStore en de Photo Picker

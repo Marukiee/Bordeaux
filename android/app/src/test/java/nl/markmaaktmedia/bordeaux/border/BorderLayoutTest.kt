@@ -72,11 +72,19 @@ class BorderLayoutTest {
             val p = BorderLayout.place(w, h, 0.05f, format)
             assertEquals(w, p.photoWidth)
             assertEquals(h, p.photoHeight)
-            // Never taller than the shape, at most a grid step wider.
-            assertTrue("$format $w x $h: ${p.width} x ${p.height}", p.width - p.height * format.ratio!! in -1e-6..BorderLayout.CANVAS_ALIGN.toDouble())
+            // On the grid never taller than the shape and at most a step wider; a Story (no gain map) within a pixel.
+            val slack = if (format.keepsHdr) -1e-6..BorderLayout.CANVAS_ALIGN.toDouble() else -1.0..1.0
+            assertTrue("$format $w x $h: ${p.width} x ${p.height}", p.width - p.height * format.ratio!! in slack)
             val b = BorderLayout.border(0.05, p.width, p.height) - BorderLayout.ALIGN
             assertTrue(p.photoX >= b && p.photoY >= b && p.photoX + w <= p.width - b && p.photoY + h <= p.height - b)
         }
+    }
+
+    @Test fun aFourFiveCanvasOnTheGridIsExactlyFourFive() {
+        // 2112 x 2640 is on the grid and exactly 4:5; 0.8f once made it 2128 wide.
+        val p = BorderLayout.place(2000, 1500, BorderLayout.DEFAULT_FRACTION, Format.FourFive)
+        assertEquals("$p", p.width * 5, p.height * 4)
+        assertEquals(0, p.width % BorderLayout.CANVAS_ALIGN)
     }
 
     @Test fun fixedFormatsAtFullSizeStayUnderTheMaximum() {

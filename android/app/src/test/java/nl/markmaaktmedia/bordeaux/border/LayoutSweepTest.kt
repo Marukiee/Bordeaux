@@ -34,10 +34,11 @@ class LayoutSweepTest {
             if (max(p.width, p.height) > BorderLayout.MAX_EDGE) problems += "$tag: ${p.width}x${p.height} over MAX_EDGE"
             // So a half or quarter gain map is exactly that both ways (BorderLayout.onGrid); without a border it may be odd.
             val grid = BorderLayout.CANVAS_ALIGN
-            if (p.photoX > 0 && p.photoY > 0 && (p.width % grid != 0 || p.height % grid != 0)) problems += "$tag: canvas ${p.width}x${p.height} off the grid"
+            val onGrid = p.photoX > 0 && p.photoY > 0 && format.keepsHdr
+            if (onGrid && (p.width % grid != 0 || p.height % grid != 0)) problems += "$tag: canvas ${p.width}x${p.height} off the grid"
             format.ratio?.let { r ->
                 // On the grid the canvas may be up to a step wider than the shape, never taller.
-                val wider = if (p.photoX > 0 && p.photoY > 0) grid + 1.0 else 1.0
+                val wider = if (onGrid) grid + 1.0 else 1.0
                 if (normal(p.width, p.height) && (p.width - p.height * r > wider || p.height * r - p.width > 1.0)) problems += "$tag: canvas shape ${p.width}x${p.height}"
             }
             if (!normal(sw, sh) || !normal(p.photoWidth, p.photoHeight)) continue
@@ -57,7 +58,7 @@ class LayoutSweepTest {
                 if (f > 0 && abs(b - want) > 1.5 * BorderLayout.ALIGN + 1 && !(b == BorderLayout.ALIGN && want < BorderLayout.ALIGN)) problems += "$tag: border $b, want ${"%.1f".format(want)}"
             } else {
                 // The photo fits inside the border of the canvas, on every side, on whole gain map pixels. Growing the
-                // canvas up to three pixels onto the grid can move the border it would get by one step.
+                // canvas onto the grid (BorderLayout.onGrid) can move the border it would get by one step.
                 val inside = b - BorderLayout.ALIGN
                 if (p.photoX < inside || p.photoY < inside || p.width - p.photoX - p.photoWidth < inside || p.height - p.photoY - p.photoHeight < inside) problems += "$tag: photo crosses border $b: $p"
                 if (p.photoX % BorderLayout.ALIGN != 0 || p.photoY % BorderLayout.ALIGN != 0) problems += "$tag: photo edge not on gain map pixels $p"

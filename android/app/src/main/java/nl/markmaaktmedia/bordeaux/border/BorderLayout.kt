@@ -103,8 +103,10 @@ object BorderLayout {
     fun place(sourceWidth: Int, sourceHeight: Int, fraction: Float, format: Format = Format.Original): Placement {
         require(sourceWidth > 0 && sourceHeight > 0)
         val f = fraction.coerceIn(0f, MAX_FRACTION).toDouble()
-        val ratio = format.ratio ?: return full(sourceWidth, sourceHeight, f)
-        return fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
+        val ratio = format.ratio ?: return onGrid(full(sourceWidth, sourceHeight, f), null)
+        val p = fixedFull(sourceWidth, sourceHeight, f, ratio.toDouble())
+        // A Story has no gain map, so it keeps its exact shape.
+        return if (format.keepsHdr) onGrid(p, ratio.toDouble()) else p
     }
 
     /** The canvas of a fixed shape at Instagram's width, for carousel slides: 1080 x 1350 for 4:5. */
@@ -121,7 +123,7 @@ object BorderLayout {
             val ph = if (sw >= sh) short else long
             val b = snap(f * min(pw, ph) / (1 - 2 * f), maxBorder = MAX_EDGE)
             // Snapping the border to whole gain map pixels can push it a pixel or two over.
-            if (long + 2 * b <= MAX_EDGE || long <= 1) return onGrid(Placement(pw + 2 * b, ph + 2 * b, b, b, pw, ph), null)
+            if (long + 2 * b <= MAX_EDGE || long <= 1) return Placement(pw + 2 * b, ph + 2 * b, b, b, pw, ph)
             long--
         }
     }
@@ -149,7 +151,7 @@ object BorderLayout {
                 h = max(h, ph + 2 * b)
                 if (w.toDouble() / h > r) h = ceil(w / r).toInt() else w = ceil(h * r).toInt()
             }
-            if (max(w, h) <= MAX_EDGE) return onGrid(inCanvas(pw, ph, w, h, b, exact = true), r)
+            if (max(w, h) <= MAX_EDGE) return inCanvas(pw, ph, w, h, b, exact = true)
             scale *= MAX_EDGE.toDouble() / max(w, h) * 0.999
         }
     }
@@ -167,8 +169,9 @@ object BorderLayout {
         if (p.photoX <= 0 || p.photoY <= 0) return p
         var w = alignUp(p.width, CANVAS_ALIGN)
         val h = alignUp(p.height, CANVAS_ALIGN)
-        // A fixed shape never gets taller than itself: Instagram cuts a post taller than 4:5.
-        if (r != null && w < h * r - 1e-9) w = alignUp(ceil(h * r - 1e-9).toInt(), CANVAS_ALIGN)
+        // A fixed shape never gets taller than itself: Instagram cuts a post taller than 4:5. The slack is for the shape
+        // as a Float: 0.8f is a hair over 0.8, and 2640 x 0.8f made a 2112 x 2640 canvas grow to 2128.
+        if (r != null && w < h * r - 0.01) w = alignUp(ceil(h * r - 0.01).toInt(), CANVAS_ALIGN)
         if (w == p.width && h == p.height) return p
         // Half the room on each side, to the nearest gain map pixel.
         fun centre(room: Int) = (room + ALIGN) / (2 * ALIGN) * ALIGN

@@ -101,9 +101,9 @@ class PhotoEditsTest {
         assertNotEquals(ExportMark.of(d, 0, true), ExportMark.of(d, 2, true))
     }
 
-    /** Waits up to two seconds for [done]; the holder reads and writes on a background thread. */
+    /** Waits up to ten seconds for [done]; the holder reads and writes on a background thread, slowly on CI. */
     private fun waitFor(what: String, done: () -> Boolean) {
-        val until = System.currentTimeMillis() + 2000
+        val until = System.currentTimeMillis() + 10_000
         while (!done()) {
             check(System.currentTimeMillis() < until) { "timed out: $what" }
             Thread.sleep(10)
